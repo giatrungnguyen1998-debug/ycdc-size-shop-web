@@ -938,6 +938,7 @@ wireDrop($('dSo'), $('fSo'), async file => {
     $('dSo').classList.add('ok');
     $('sSo').textContent = `${file.name} · ${soRows.length.toLocaleString('vi-VN')} dòng SO`;
     $('msg').textContent = `Đã nạp file SO (${soRows.length.toLocaleString('vi-VN')} dòng) — ưu tiên shop bán được & tồn ít > tổng tồn ít > chưa có tồn model.`;
+    if (db && canWrite) await publishSoDataset(soRows, file.name);
     if (rows) recompute();
   } catch (e) { $('msg').textContent = 'Lỗi đọc file SO: ' + e.message; }
 });
@@ -2163,8 +2164,8 @@ $('tbl').addEventListener('click', async e => {
 
 // ---- tài khoản & dữ liệu chung ----
 function showWho() {
-  $('who').innerHTML = !db ? 'Chưa đăng nhập dữ liệu chung — đang dùng riêng trên trình duyệt này' :
-    `Đăng nhập: <b>${esc(names[me] || 'tài khoản Claude của bạn')}</b>` + (canWrite ? '' : ' · chỉ xem');
+  $('who').innerHTML = !db ? 'Chưa kết nối dữ liệu chung — đang dùng riêng trên trình duyệt này' :
+    `Đang kết nối dữ liệu chung · <b>${esc(names[me] || 'Thành viên')}</b>` + (canWrite ? '' : ' · chỉ xem');
   $('dsInfo').innerHTML = dsMeta ? `Dữ liệu chung: <b>${esc(dsMeta.file || '')}</b> · ${(dsMeta.n || 0).toLocaleString('vi-VN')} IMEI · nạp bởi ${esc(nameOf(dsMeta.by))} lúc ${timeVN(dsMeta.at)}` : (db ? 'Chưa có dữ liệu chung — hãy nạp file IMEI' : '');
 }
 async function publishDataset(rs, fileName) {
@@ -2180,6 +2181,18 @@ async function publishDataset(rs, fileName) {
     if (old && old !== ver) for (let i = 0; i < (dsMeta.chunks || 0); i++) db.doc(`ds/${old}/chunks/c${i}`).delete().catch(() => {});
     $('msg').textContent = 'Đã lưu dữ liệu chung — mọi người dùng sẽ thấy file này.';
   } catch (e) { $('msg').textContent = 'Không lưu được dữ liệu chung (' + (e.code || e.message) + '). Đang dùng dữ liệu trên máy bạn.'; recompute(); }
+}
+async function publishSoDataset(list,fileName){
+  try{$('msg').textContent='Đang lưu dữ liệu SO dùng chung…';const ver=Date.now().toString(36),CH=3000,nCh=Math.ceil(list.length/CH);
+    for(let i=0;i<nCh;i++){const r=list.slice(i*CH,(i+1)*CH).map(x=>[x.ten,x.kho,x.so01,x.so03,x.so07,x.so15,x.so30]);await db.doc(`so/${ver}/chunks/c${i}`).set({r});}
+    await db.doc('meta/so').set({ver,chunks:nCh,n:list.length,file:fileName,by:me||'',at:Date.now()});$('msg').textContent='Đã lưu dữ liệu SO dùng chung cho cả team.';
+  }catch(e){$('msg').textContent='Không lưu được SO dùng chung: '+(e.code||e.message);}
+}
+async function loadSoDataset(m){
+  if(!m||!m.ver||window._loadedSoVer===m.ver)return;
+  try{const all=[];for(let i=0;i<m.chunks;i++){const s=await db.doc(`so/${m.ver}/chunks/c${i}`).get();if(!s.exists)throw new Error('Thiếu phần dữ liệu SO '+i);for(const a of(s.data().r||[]))all.push({ten:a[0],kho:a[1],so01:a[2],so03:a[3],so07:a[4],so15:a[5],so30:a[6]});}
+    soRows=all;soSalesMap=buildSoSalesMap(soRows);window._loadedSoVer=m.ver;$('dSo').classList.add('ok');$('sSo').textContent=`SO dùng chung: ${m.file||''} · ${all.length.toLocaleString('vi-VN')} dòng`;if(rows)recompute();
+  }catch(e){$('msg').textContent='Không tải được SO dùng chung: '+(e.message||e.code);}
 }
 async function loadDataset(m) {
   if (!m || !m.ver || m.ver === loadedVer) return;
@@ -2204,9 +2217,37 @@ async function pruneOld() {
   try { const s = await db.collection('tickets').where('date', '<', cut).limit(200).get(); for (const x of s.docs) await db.collection('tickets').doc(x.id).delete(); } catch (e) {}
 }
 today = todayVN();
+
+// Cloudflare Pages + KV shared-data adapter. Existing calculation/UI code remains unchanged.
+function createSharedKvDb() {
+  const api = async (method, key, value) => {
+    const url = method === 'GET' ? ('/api/data?' + (key.endsWith('/') ? 'prefix=' : 'key=') + encodeURIComponent(key)) : '/api/data';
+    const res = await fetch(url, { method, headers: {'content-type':'application/json'},
+      body: method === 'GET' ? undefined : JSON.stringify({key, value}) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'Lỗi kết nối kho dữ liệu chung'), {code:data.code || res.status});
+    return data;
+  };
+  const doc = path => ({
+    set: value => api('PUT', path, value),
+    get: async () => { const x=await api('GET',path); return {exists:!!x.exists,data:()=>x.value}; },
+    delete: () => api('DELETE',path),
+    onSnapshot: (cb,err) => { let stopped=false,last=''; const poll=async()=>{ if(stopped)return;
+      try { const x=await api('GET',path), sig=JSON.stringify(x.exists?x.value:null); if(sig!==last){last=sig;cb({exists:!!x.exists,data:()=>x.value});} }
+      catch(e){if(err)err(e);} if(!stopped)setTimeout(poll,5000); }; poll(); return ()=>{stopped=true;}; }
+  });
+  const collection = name => ({
+    doc: id => Object.assign({},doc(`${name}/${id}`),{acquire:async()=>({acquired:true})}),
+    where: (field,op,value) => ({
+      limit: n => ({get:async()=>{const x=await api('GET',`${name}/`);const docs=(x.items||[]).filter(it=>op==='<'?it.value[field]<value:it.value[field]===value).slice(0,n).map(it=>({id:it.key.slice(name.length+1),data:()=>it.value}));return {docs};}}),
+      onSnapshot: (cb,err) => {let stopped=false,last='';const poll=async()=>{if(stopped)return;try{const x=await api('GET',`${name}/`);const docs=(x.items||[]).filter(it=>op==='<'?it.value[field]<value:it.value[field]===value).map(it=>({id:it.key.slice(name.length+1),data:()=>it.value}));const sig=JSON.stringify(docs.map(d=>[d.id,d.data()]));if(sig!==last){last=sig;cb({docs});}}catch(e){if(err)err(e);}if(!stopped)setTimeout(poll,5000);};poll();return()=>{stopped=true;};}
+    })
+  });
+  return {doc,collection};
+}
 (async () => {
-  try { db = await claude.use('db'); } catch (e) { db = null; }
-  try { user = await claude.use('user'); } catch (e) { user = null; }
+  try { db = createSharedKvDb(); } catch (e) { db = null; }
+  try { const idKey='ycdc_team_member_id'; me=localStorage.getItem(idKey)||('member_'+Math.random().toString(36).slice(2,10)); localStorage.setItem(idKey,me); user={id:async()=>me,profiles:async ids=>Object.fromEntries(ids.map(id=>[id,{name:'Thành viên'}]))}; } catch(e) { user=null; me=''; }
   if (user) { try { me = await user.id(); } catch (e) {} try { const w = user.can && await user.can('data.write'); if (w === false) canWrite = false; } catch (e) {} }
   if (me) resolveNames([me]);
   showWho();
@@ -2214,6 +2255,7 @@ today = todayVN();
   const timer = setTimeout(() => { if (!dsMeta) $('dsInfo').textContent = 'Chưa kết nối được dữ liệu chung, thử lại sau.'; }, 10000);
   db.doc('meta/current').onSnapshot(s => { clearTimeout(timer); dsMeta = s.exists ? s.data() : null; if (dsMeta) resolveNames([dsMeta.by]); showWho(); loadDataset(dsMeta); }, e => { clearTimeout(timer); showWho(); });
   db.doc('meta/sizes').onSnapshot(s => { if (s.exists && s.data().map) { sizes = s.data().map; $('sSize').textContent = `Size chung: ${s.data().file || ''} · ${Object.keys(sizes).length} shop`; if (rows) recompute(); } }, () => {});
+  db.doc('meta/so').onSnapshot(s => { if (s.exists) loadSoDataset(s.data()); }, () => {});
   db.doc('meta/modellist').onSnapshot(s => {
     window._ml = s.exists ? s.data() : null;
     if (window._ml && document.activeElement !== $('iModel') && $('iModel').value !== window._ml.text) {
