@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gợi ý YCĐC hàng hóa theo Size Shop</title>
+<!-- Danh mục shop mặc định được đồng bộ từ sheet SIZESHOP trong Danh sách quản lý CPS 2026. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -59,6 +60,11 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 .p-ok{background:var(--acc2);color:var(--acc)}.p-w{background:var(--warn2);color:var(--warn)}.p-b{background:var(--bad2);color:var(--bad)}.p-thieu{background:#ff9900;color:#1d1d1b}.p-phu{background:#b4a7d6;color:#1d1d1b}.p-du{background:#6d9eeb;color:#1d1d1b}.p-bo{background:#d9d9d9;color:#444}.p-vqt{background:#ea9999;color:#1d1d1b}
 .note{font-size:12px;color:var(--mut)}.panel{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;background:var(--bg)}textarea{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px;font:inherit;width:100%;min-width:320px}.rules{margin:6px 0 0;padding-left:18px;color:var(--mut);font-size:12.5px}
 #msg{font-size:13px}
+
+  .turn-scope-tabs{display:flex;gap:3px;flex-wrap:nowrap}
+  .turn-scope-tabs button{white-space:nowrap;padding:6px 8px;font-size:11px}
+  .turn-scope-tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+  #turnPersonSrcWrap[hidden],#turnPersonDstWrap[hidden],#turnShopSrcWrap[hidden],#turnShopDstWrap[hidden],#bSwapTurnShop[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -70,7 +76,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   </div>
   <div class="head-r">
     <div class="drop drop-sm" id="dImei"><b>1. File chi tiết tồn theo IMEI (.xlsx)</b><span id="sImei">Bấm để chọn hoặc kéo thả file</span><input type="file" id="fImei" accept=".xlsx,.xls,.csv" hidden></div>
-    <div class="drop drop-sm ok" id="dSize"><b>2. File SIZE SHOP (tùy chọn)</b><span id="sSize">Đang dùng danh sách size mặc định (109 shop)</span><input type="file" id="fSize" accept=".xlsx,.xls,.csv" hidden></div>
+    <div class="drop drop-sm ok" id="dSize"><b>2. File SIZE SHOP (tùy chọn)</b><span id="sSize">Đang dùng danh sách CPS T12.2026 (110 shop)</span><input type="file" id="fSize" accept=".xlsx,.xls,.csv" hidden></div>
     <div class="drop drop-sm" id="dSo"><b>3. File data bán / SO (tùy chọn)</b><span id="sSo">Chưa nạp file SO — nạp mỗi ngày để ưu tiên shop bán được</span><input type="file" id="fSo" accept=".xlsx,.xls,.csv" hidden></div>
     <button type="button" class="theme-btn" id="bTheme" title="Đổi giao diện Sáng / Tối">🌙</button>
   </div>
@@ -163,10 +169,21 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
     <div class="row">
       <label>Kỳ tính VQT<select id="iTurnSoCol" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="SO_30" selected>SO_30 (30 ngày)</option><option value="SO_15">SO_15 (15 ngày)</option><option value="SO_07">SO_07 (7 ngày)</option><option value="SO_03">SO_03 (3 ngày)</option><option value="SO_01">SO_01 (1 ngày)</option></select></label>
       <label>Chế độ hiển thị<select id="iTurnMode" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="ycdc" selected>Gợi ý YCĐC theo VQT (Chi tiết mã &amp; IMEI)</option><option value="ycdc_pair">Gom chuyến YCĐC theo VQT (Nguồn → Nhận)</option><option value="detail">Bảng VQT &amp; Độ phủ (Shop × Model)</option><option value="shop">Xếp hạng VQT chung từng Shop (theo nhóm lọc)</option><option value="model">Tổng hợp VQT &amp; Độ phủ theo Model</option></select></label>
-      <label>Chọn / nhập Model (trống = tất cả)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnQ" autocomplete="off" placeholder="Gõ tên model (VD: 14 pro max)..." style="width:230px"><button type="button" class="combo-arrow" id="arrModel" title="Sổ danh sách model">▼</button></span><button type="button" class="mini ghost" id="bClearTurnModel" title="Xóa nhanh Model">✕</button></div></label>
-      <label>Shop nguồn (trống = tất cả)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnSrcShop" autocomplete="off" placeholder="Gõ shop nguồn..." style="width:165px"><button type="button" class="combo-arrow" id="arrTurnSrcShop" title="Sổ danh sách shop nguồn">▼</button></span><button type="button" class="mini ghost" id="bClearTurnSrcShop" title="Xóa nhanh Shop nguồn">✕</button></div></label>
-      <button type="button" class="mini sec" id="bSwapTurnShop" title="Đảo chiều Shop nguồn ⇄ Shop nhận" style="margin-bottom:2px">⇄</button>
-      <label>Shop nhận (trống = full 109 shop)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnShop" autocomplete="off" placeholder="Gõ shop nhận (VD: 190)..." style="width:165px"><button type="button" class="combo-arrow" id="arrTurnDstShop" title="Sổ danh sách shop nhận">▼</button></span><button type="button" class="mini ghost" id="bClearTurnShop" title="Xóa nhanh Shop nhận">✕</button></div></label>
+      <label>Chọn / nhập Model (để trống = tự quét tất cả model)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnQ" autocomplete="off" placeholder="Để trống quét tất cả; hoặc nhập model..." style="width:230px"><button type="button" class="combo-arrow" id="arrModel" title="Sổ danh sách model">▼</button></span><button type="button" class="mini ghost" id="bClearTurnModel" title="Xóa nhanh Model">✕</button></div></label>
+      <div class="turn-scope-box" style="display:flex;flex-direction:column;gap:5px;min-width:190px">
+        <span style="font-size:12px;color:var(--muted);font-weight:600">Phạm vi điều chuyển</span>
+        <select id="iTurnScopeMode" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit">
+          <option value="all" selected>Toàn hệ thống</option>
+          <option value="person">Theo AM/SMKN</option>
+          <option value="shop">Theo shop</option>
+        </select>
+      </div>
+      <label id="turnShopSrcWrap" hidden>Shop nguồn (trống = tất cả)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnSrcShop" autocomplete="off" placeholder="Gõ shop nguồn..." style="width:165px"><button type="button" class="combo-arrow" id="arrTurnSrcShop" title="Sổ danh sách shop nguồn">▼</button></span><button type="button" class="mini ghost" id="bClearTurnSrcShop" title="Xóa nhanh Shop nguồn">✕</button></div></label>
+      <button type="button" class="mini sec" id="bSwapTurnShop" title="Đảo chiều Shop nguồn ⇄ Shop nhận" style="margin-bottom:2px" hidden>⇄</button>
+      <label id="turnShopDstWrap" hidden>Shop nhận (trống = tất cả)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnShop" autocomplete="off" placeholder="Gõ shop nhận..." style="width:165px"><button type="button" class="combo-arrow" id="arrTurnDstShop" title="Sổ danh sách shop nhận">▼</button></span><button type="button" class="mini ghost" id="bClearTurnShop" title="Xóa nhanh Shop nhận">✕</button></div></label>
+      <label id="turnPersonSrcWrap" hidden>AM/SMKN nguồn chuyển<div class="combo-wrap"><input type="text" id="iTurnSrcPerson" list="turnPeopleList" autocomplete="off" placeholder="Chọn AM/SMKN nguồn..." style="width:190px"><button type="button" class="combo-arrow" id="arrTurnSrcPerson" title="Danh sách AM/SMKN">▼</button></div></label>
+      <label id="turnPersonDstWrap" hidden>AM/SMKN nhận<div class="combo-wrap"><input type="text" id="iTurnDstPerson" list="turnPeopleList" autocomplete="off" placeholder="Chọn AM/SMKN nhận..." style="width:190px"><button type="button" class="combo-arrow" id="arrTurnDstPerson" title="Danh sách AM/SMKN">▼</button></div></label>
+      <datalist id="turnPeopleList"></datalist>
       <label>Phân loại màu<select id="iTurnStatus" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="">Tất cả (trừ Bỏ)</option><option value="all_inc">Tất cả (gồm cả Bỏ)</option><option value="thieu">Thiếu (có bán, không tồn)</option><option value="vqt">Số VQT tuần (có bán &amp; tồn)</option><option value="du">Dư tồn (&ge; 3 máy, chưa bán)</option><option value="phu">Phủ tồn (1–2 máy, chưa bán)</option><option value="bo">Bỏ (không tồn / không bán)</option></select></label>
       <button id="bTurnYcdc">Tạo gợi ý YCĐC</button>
     </div>
@@ -780,7 +797,12 @@ function highStock(rows, sizes, cfgIn, qStr, op, minVal, lowOp, maxVal, soCol, n
   if (typeof module !== 'undefined') module.exports = api; else root.YCDC = api;
 })(this);
 
-const DEFAULT_SIZES = {"BD 427DLBD": "A", "CTH 272BMTT": "A", "DON 57PVT": "A", "HCM 379DBP": "A", "HCM 272NO": "A", "HCM 525AQT": "A", "HCM 134NTH": "A", "HCM 55BTQK": "A", "HCM 139TN": "A", "HCM 1075HG": "A", "HCM 248NTT": "A", "HCM 125LVV": "A", "HCM 296 3T2": "A", "HCM 347NTP": "A", "HCM 190BHVT": "A", "HCM 488N5": "A", "HCM 18VVN": "A", "BD 253NAN": "B", "BD 100NVT": "B", "BD 183PL": "B", "VTA 165LHP": "B", "DLA 116PBC": "B", "HCM C3PH": "B", "HCM 888TL10": "B", "HCM 536XVNT": "B", "HCM 193TL8": "B", "HCM 567LQD": "B", "HCM 59QT": "B", "HCM 114PDL": "B", "HCM 157NTMK": "B", "HCM 220TQK": "B", "HCM 190NTD": "B", "HCM 177KH": "B", "HCM 785THD": "B", "HCM 460HG": "B", "HCM 435NTT": "B", "HCM 571HTP": "B", "HCM 579DBT": "B", "HCM 241DXH": "B", "HCM 241LVV": "B", "HCM 457LDH": "B", "HCM 17PVH": "B", "HCM 1ANAT": "B", "HCM 93NAT": "B", "HCM 672AC": "B", "HCM 632AKVC": "B", "HCM 472LTT": "B", "KGI 117NTT": "B", "NTR 3TN": "B", "LDO 04NVC": "B", "TGI 472AB": "B", "TNI 855CMTT": "B", "AGI 1393THD": "C", "AGI 912THD": "C", "BDI 669THD": "C", "BD 63HHMH": "C", "BRI 31NHT": "C", "VT 491BMTT": "C", "PTH 165THD": "C", "BTR 15DK": "C", "CMA 34THD": "C", "CTH 133CMTT": "C", "DON 7BVH": "C", "DON 175HV": "C", "DON 307LD": "C", "DTH 81NH": "C", "HCM 127NTT": "C", "HCM 386HL2": "C", "HCM HOC MON": "C", "HCM 1716HTP": "C", "HCM 359CH": "C", "HCM 956AC": "C", "HCM 943KVC": "C", "HCM 161NS": "C", "HCM 449TKTQ": "C", "KGI 35HV": "C", "LAN 82NHT": "C", "LAN 122HV": "C", "QNG 289QT": "C", "STR 91HV": "C", "TNI 214QL22": "C", "TVI 24DBP": "C", "NTR 1HC": "C", "VLO 56DPTB": "C", "BD 156DT747": "D", "BLI 289TP": "D", "BPH 968PRD": "D", "DON 58BMTT": "D", "DON F1DK": "D", "GLA 21QT": "D", "HCM 58TL8": "D", "HCM 2LHP": "D", "LDO 739TP": "D", "LDO 279BTX": "D", "LDO 81TN": "D", "NTH 339TN": "D", "CTH 141NVC": "D", "AGI 272LL": "D", "VLO 300ADHM": "D", "DON 237LTT": "D", "DTH 103HV": "D", "AGI 405NTT": "D", "HCM 839DL": "D", "CTH 78NCT": "D", "HCM 71TNV": "D", "DLA 105THD": "D", "VLO 4LTT": "D", "TNI 76BT2": "D", "DLA 429LD": "D"};
+const DEFAULT_SIZES = {"BD 156DT747":"C","BD 183PL":"B","BD 427DLBD":"A","BD 100NVT":"B","BD 63HHMH":"C","BD 253NAN":"A","HCM 2LHP":"D","HCM 488N5":"D","DON 57PVT":"A","DON F1DK":"D","DON 7BVH":"C","DON 58BMTT":"C","DON 175HV":"C","DON 237LTT":"D","DON 307LD":"C","BRI 31NHT":"C","VT 491BMTT":"C","VTA 165LHP":"B","HCM 839DL":"D","BDI 669THD":"C","QNG 289QT":"C","DLA 105THD":"D","NTR 3TN":"A","NTH 339TN":"C","KHO 1HC":"D","PTH 165THD":"C","HCM 377DBP":"A","HCM 536XVNT":"B","HCM 139TN":"S","HCM 190NTD":"B","HCM 55BTQK":"S","HCM 220TQK":"A","HCM 248NTT":"A","HCM 435NTT":"B","HCM 571HTP":"B","HCM 1716HTP":"C","DLA 116PBC":"B","GLA 21QT":"C","DLA 429LD":"D","LDO 04NVC":"B","LDO 279BTX":"C","LDO 739TP":"C","LDO 81TN":"C","BPH 968PRD":"D","HCM 632AKVC":"B","HCM 943KVC":"B","HCM 18VVN":"S","HCM 71TNV":"D","HCM 59QT":"B","HCM 525AQT":"A","HCM 272NO":"A","HCM 567LQD":"A","HCM 125LVV":"A","HCM 241LVV":"B","HCM 241DXH":"B","HCM C3PH":"B","HCM 579DBT":"B","HCM 296BTH":"S","HCM 347NTP":"A","HCM 17PVH":"B","HCM 1ANAT":"B","HCM 93/8CNAT":"B","HCM 4/39QT":"C","HCM 177KH":"B","HCM 134NTH":"S","HCM 157NTMK":"B","HCM 785THD":"B","HCM 386HL2":"C","HCM 472LTT":"B","HCM 449TKTQ":"B","HCM 1075BHG":"A","HCM 460HG":"B","HCM 888TL10":"B","HCM 457LDH":"B","HCM 190BHVT":"A","HCM 359CH":"B","HCM 672AC":"B","HCM 956AC":"C","HCM 114PDL":"B","HCM 193TL8":"B","HCM 58TL8":"D","HCM 127NTT":"C","HCM 161NS":"B","HCM 20TL":"D","BTR 15DK":"B","VLO 300ADHM":"D","VLO 56DPTB":"C","TVI 24DBP":"C","VLO 4LTT":"D","TGI 472AB":"B","AGI 912THD":"C","AGI 1393THD":"C","AGI 272LL":"D","DTH 81NH":"C","DTH 103HV":"D","LAN 122HV":"B","LAN 82NHT":"C","TNI 76BT2":"D","TNI 214QL22":"C","TNI 855CMT8":"B","KGI 35HV":"B","AGI 405NTT":"D","KGI 117NTT":"B","CMA 34THD":"C","BLI 289TP":"C","CTH 133CMTT":"B","CTH 272BMTT":"A","CTH 141NVC":"D","CTH 78NCT":"D","STR 91HV":"C"};
+const DEFAULT_SHOP_PEOPLE = {"BDU 156DT747":["Đặng Hồ Thiên Ân"],"BDU 183PL":["Đặng Hồ Thiên Ân"],"BDU 427DLBD":["Đặng Hồ Thiên Ân"],"BDU 100NVT":["Đặng Hồ Thiên Ân"],"BDU 63HHMH":["Phạm Tấn Phong"],"BDU 253NAN":["Phạm Tấn Phong"],"HCM 2LHP":["Phạm Tấn Phong"],"HCM 488N5":["Phạm Tấn Phong"],"DON 57PVT":["Phạm Tấn Phong"],"DON F1DK":["Bùi Hải Đường"],"DON 7BVH":["Bùi Hải Đường"],"DON 58BMTT":["Bùi Hải Đường"],"DON 175HV":["Lỷ A Sáng"],"DON 237LTT":["Lỷ A Sáng"],"DON 307LD":["Lỷ A Sáng"],"BRI 31NHT":["Phạm Thị Hàm Mi"],"BRI 491BMTT":["Phạm Thị Hàm Mi"],"BRI 165LHP":["Phạm Thị Hàm Mi"],"HCM 839DL":["Phạm Thị Hàm Mi"],"BDI 669THD":["Lưu Quốc Khoa"],"QNG 289QT":["Lưu Quốc Khoa"],"DLA 105THD":["Lưu Quốc Khoa"],"KHO 3TN":["Trương Hải Đăng"],"NTH 339TN":["Trương Hải Đăng"],"KHO 1HC":["Trương Hải Đăng"],"BTH 165THD":["Trương Hải Đăng"],"HCM 377DBP":["Bùi Văn Định"],"HCM 536XVNT":["Bùi Văn Định"],"HCM 139TN":["Bùi Văn Định"],"HCM 190NTD":["Bùi Văn Định"],"HCM 55BTQK":["Lê Đức Thịnh"],"HCM 220TQK":["Lê Đức Thịnh"],"HCM 248NTT":["Cao Hoàng Thịnh"],"HCM 435NTT":["Cao Hoàng Thịnh"],"HCM 571HTP":["Cao Hoàng Thịnh"],"HCM 1716HTP":["Cao Hoàng Thịnh"],"DLA 116PBC":["Đỗ Xuân Long"],"GLA 21QT":["Đỗ Xuân Long"],"DLA 429LD":["Đỗ Xuân Long"],"LDO 04NVC":["Huỳnh Đắc Ly"],"LDO 279BTX":["Huỳnh Đắc Ly"],"LDO 739TP":["Huỳnh Đắc Ly"],"LDO 81TN":["Huỳnh Đắc Ly"],"BPH 968PRD":["Huỳnh Đắc Ly"],"HCM 632AKVC":["Võ Thị Hiền Trang"],"HCM 943KVC":["Võ Thị Hiền Trang"],"HCM 18VVN":["Võ Thị Hiền Trang"],"HCM 71TNV":["Võ Thị Hiền Trang"],"HCM 59QT":["Lại Vũ Lâm"],"HCM 525AQT":["Lại Vũ Lâm"],"HCM 272NO":["Lại Vũ Lâm"],"HCM 567LQD":["Lại Vũ Lâm"],"HCM 125LVV":["Ngô Thanh Giám"],"HCM 241LVV":["Ngô Thanh Giám"],"HCM 241DXH":["Ngô Thanh Giám"],"HCM C3PH":["Dương Tiến Minh"],"HCM 579DBT":["Dương Tiến Minh"],"HCM 296BTH":["Dương Tiến Minh"],"HCM 347NTP":["Dương Tiến Minh"],"HCM 17PVH":["Nguyễn Nhựt Phong"],"HCM 1ANAT":["Nguyễn Nhựt Phong"],"HCM 93/8CNAT":["Nguyễn Nhựt Phong"],"HCM 4/39QT":["Nguyễn Nhựt Phong"],"HCM 177KH":["Ừng Phú Hưng"],"HCM 134NTH":["Ừng Phú Hưng"],"HCM 157NTMK":["Ừng Phú Hưng"],"HCM 785THD":["Ừng Phú Hưng"],"HCM 386HL2":["Hoàng Võ Cung Giáng Mi"],"HCM 472LTT":["Hoàng Võ Cung Giáng Mi"],"HCM 449TKTQ":["Hoàng Võ Cung Giáng Mi"],"HCM 1075BHG":["Mai Ngọc Trường"],"HCM 460HG":["Mai Ngọc Trường"],"HCM 888TL10":["Mai Ngọc Trường"],"HCM 457LDH":["Mai Ngọc Trường"],"HCM 190BHVT":["Lâm Minh Triết"],"HCM 359CH":["Lâm Minh Triết"],"HCM 672AC":["Lâm Minh Triết"],"HCM 956AC":["Lâm Minh Triết"],"HCM 114PDL":["Lâm Minh Triết"],"HCM 193TL8":["Lê Phi Hậu"],"HCM 58TL8":["Lê Phi Hậu"],"HCM 127NTT":["Nguyễn Ngọc Trung Sơn"],"HCM 161NS":["Nguyễn Ngọc Trung Sơn"],"HCM 20TL":["Nguyễn Ngọc Trung Sơn"],"BTR 15DK":["Nguyễn Phi Long"],"VLO 300ADHM":["Nguyễn Phi Long"],"VLO 56DPTB":["Nguyễn Phi Long"],"TVI 24DBP":["Nguyễn Phi Long"],"VLO 4LTT":["Nguyễn Phi Long"],"TGI 472AB":["Nguyễn Phi Long"],"AGI 912THD":["Lê Văn Vũ Linh"],"AGI 1393THD":["Lê Văn Vũ Linh"],"AGI 272LL":["Lê Văn Vũ Linh"],"DTH 81NH":["Lê Văn Vũ Linh"],"DTH 103HV":["Lê Văn Vũ Linh"],"LAN 122HV":["Huỳnh Tấn Tài"],"LAN 82NHT":["Huỳnh Tấn Tài"],"TNI 76BT2":["Huỳnh Tấn Tài"],"TNI 214QL22":["Huỳnh Tấn Tài"],"TNI 855CMT8":["Huỳnh Tấn Tài"],"KGI 35HV":["Lê Trạc Đồng"],"AGI 405NTT":["Lê Trạc Đồng"],"KGI 117NTT":["Lê Trạc Đồng"],"CMA 34THD":["Lê Trạc Đồng"],"BLI 289TP":["Lê Trạc Đồng"],"CTH 133CMTT":["Đoàn Mỹ Duyên"],"CTH 272BMTT":["Đoàn Mỹ Duyên"],"CTH 141NVC":["Đoàn Mỹ Duyên"],"CTH 78NCT":["Đoàn Mỹ Duyên"],"STR 91HV":["Đoàn Mỹ Duyên"]};
+let shopPeople = DEFAULT_SHOP_PEOPLE;
+const allPeople = [...new Set(Object.values(shopPeople).flat())].sort((a,b)=>a.localeCompare(b,"vi"));
+function shortPersonName(name) { const p=String(name||"").trim().split(/\\s+/); return p.slice(-2).join(" "); }
+function shopHasPerson(shop, person) { if (!person) return true; const q=String(person).trim().toLocaleLowerCase('vi'); return (shopPeople[shop] || []).some(p => String(p).trim().toLocaleLowerCase('vi') === q || shortPersonName(p).toLocaleLowerCase('vi') === q); }
 let sizes = DEFAULT_SIZES, rows = null, soRows = null, soSalesMap = null, doneTickets = [], result = null, tab = 'list', lastCfg = null, shopRes = null, modelRes = null, highRes = null, turnYcdcRes = null;
 let db = null, user = null, me = null, canWrite = true, tickets = [], modelTens = null, modelUnmatched = [], dsMeta = null, loadedVer = null, names = {}, ticketUnsub = null, today = '';
 const todayVN = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
@@ -837,15 +859,56 @@ wireDrop($('dImei'), $('fImei'), async file => {
     if (db && canWrite) await publishDataset(rows, file.name); else recompute();
   } catch (e) { $('msg').textContent = 'Lỗi đọc file IMEI: ' + e.message; }
 });
+function resolveSizeShopName(raw) {
+  const name = norm(raw);
+  const k = key(name);
+  if (k.startsWith('CPS-')) {
+    const parts = name.split('-').map(x => x.trim()).filter(Boolean);
+    const suffix = key(parts[parts.length - 1] || '');
+    const matches = Object.keys(DEFAULT_SIZES).filter(old => key(old).endsWith(' ' + suffix) || key(old) === suffix);
+    if (matches.length === 1) return matches[0];
+    if (parts.length >= 3) return norm(parts[1] + ' ' + parts[parts.length - 1]);
+  }
+  return name;
+}
+
 wireDrop($('dSize'), $('fSize'), async file => {
   try {
-    const aoa = await readSheet(file);
-    const hd = findHeader(aoa, ['SIZE', 'TÊN SHOP']);
-    if (!hd) throw new Error('Cần 2 cột "Size" và "TÊN SHOP".');
-    const cs = hd.h.indexOf('SIZE'), cn = hd.h.indexOf('TÊN SHOP'); const m = {};
-    for (let i = hd.i + 1; i < aoa.length; i++) { const r = aoa[i]; if (r && r[cn] && r[cs]) m[norm(r[cn])] = key(r[cs]); }
-    sizes = m; $('sSize').textContent = `${file.name} · ${Object.keys(m).length} shop`;
-    if (db && canWrite) { try { await db.doc('meta/sizes').set({map: m, by: me, at: Date.now(), file: file.name}); } catch (e) { $('msg').textContent = 'Không lưu được danh sách size chung: ' + (e.code || e.message); } }
+    const wb = XLSX.read(await file.arrayBuffer(), {type: 'array'});
+    // Ưu tiên danh sách AM T12.2026: đây là nguồn chuẩn 110 shop, không lấy sheet SIZESHOP (147 shop).
+    const sheetName = wb.SheetNames.find(n => key(n) === 'DANH SÁCH AM T12.2026')
+      || wb.SheetNames.find(n => key(n) === 'SIZESHOP')
+      || wb.SheetNames[0];
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {header: 1, defval: null, raw: true});
+    const hd = findHeader(aoa, ['SHOP CPS', 'SIZE SHOP'])
+      || findHeader(aoa, ['SHOP CPS', 'SIZE'])
+      || findHeader(aoa, ['TÊN SHOP', 'SIZE']);
+    if (!hd) throw new Error(`Sheet "${sheetName}" không có đủ cột SHOP CPS và Size Shop/SIZE.`);
+    const cs = hd.h.indexOf('SIZE SHOP') >= 0 ? hd.h.indexOf('SIZE SHOP') : hd.h.indexOf('SIZE');
+    const cn = hd.h.indexOf('SHOP CPS') >= 0 ? hd.h.indexOf('SHOP CPS') : hd.h.indexOf('TÊN SHOP');
+    const m = {};
+    const peopleNext = {};
+    let matched = 0, skipped = 0;
+    for (let i = hd.i + 1; i < aoa.length; i++) {
+      const r = aoa[i];
+      if (!r || r[cn] == null || r[cs] == null || String(r[cs]).trim() === '') { skipped++; continue; }
+      const rawShop = norm(r[cn]), size = key(r[cs]);
+      if (!rawShop || !size) { skipped++; continue; }
+      const shopName = resolveSizeShopName(rawShop);
+      if (Object.prototype.hasOwnProperty.call(m, shopName)) { skipped++; continue; }
+      m[shopName] = size;
+      const amIdx = hd.h.indexOf('AM'), smIdx = hd.h.indexOf('SMKN');
+      peopleNext[shopName] = [...new Set([amIdx >= 0 ? norm(r[amIdx]) : '', smIdx >= 0 ? norm(r[smIdx]) : ''].filter(Boolean))];
+      if (shopName !== rawShop) matched++;
+    }
+    if (!Object.keys(m).length) throw new Error(`Không có dòng SHOP CPS và SIZE hợp lệ trong sheet "${sheetName}".`);
+    sizes = m;
+    shopPeople = peopleNext;
+    refreshTurnPersonOptions();
+    $('dSize').classList.add('ok');
+    $('sSize').textContent = `${file.name} · sheet ${sheetName} · ${Object.keys(m).length} shop${matched ? ` · ${matched} tên đã chuẩn hóa` : ''}`;
+    if (db && canWrite) { try { await db.doc('meta/sizes').set({map: m, by: me, at: Date.now(), file: file.name, sheet: sheetName}); } catch (e) { $('msg').textContent = 'Không lưu được danh sách size chung: ' + (e.code || e.message); } }
+    $('msg').textContent = `Đã nạp ${Object.keys(m).length} shop từ sheet ${sheetName}.`;
     if (rows) recompute();
   } catch (e) { $('msg').textContent = 'Lỗi đọc file size: ' + e.message; }
 });
@@ -1240,7 +1303,7 @@ function turnoverData(soCol, includeBoForModel, nhomFilter) {
 // - Nguồn: 1. Dư tồn (SO=0, tồn >= 3) -> 2. Tồn cao bán ít (VQT tuần > VQT Model HT, bảo vệ không rút tụt dưới VQT Model HT) -> 3. Phủ tồn (SO=0, tồn 1-2, nếu bật rút hết tồn)
 // - Nhận:  1. Thiếu (SO>0, tồn=0) -> 2. VQT thấp hơn VQT Model HT (cân bằng dần từ VQT thấp nhất lên ngang các shop ưu tiên tới tiệm cận VQT Model HT) -> 3. Tổng tồn thấp
 // - Lấy đúng mã hàng chi tiết có IMEI tồn cục bộ lâu nhất tại shop nguồn
-function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, nhomFilter, srcShopInput) {
+function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, nhomFilter, srcShopInput, srcPerson, dstPerson) {
   const base = YCDC.run(rows, sizes, Object.assign({}, lastCfg, { onlyModels: new Set() }));
   const st = base.state, cfg = base.cfg;
   const nhomSel = String(nhomFilter || '').trim().toUpperCase();
@@ -1331,6 +1394,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
       const candSrc = st.shops.filter(s => {
         if (targetSrcShop && s !== targetSrcShop) return false;
         if (targetShop && s === targetShop) return false;
+        if (!shopHasPerson(s, srcPerson)) return false;
         if (!matchKv(s, srcKv)) return false;
         const mq = modQ[s][mod] || 0;
         if (!passSrc(mq)) return false;
@@ -1380,6 +1444,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
 
         const candRecv = scope.filter(r => {
           if (r === s) return false;
+          if (!shopHasPerson(r, dstPerson)) return false;
           if (targetShop && r !== targetShop) return false;
           if (!targetShop && !matchKv(r, dstKv)) return false;
           const mq = modQ[r][mod] || 0;
@@ -1480,7 +1545,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
     covAfterMap[mod] = scope.filter(s => (modQ[s][mod] || 0) > 0).length;
   }
 
-  return { lines, targetShop, targetSrcShop, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, td, covBeforeMap, covAfterMap };
+  return { lines, targetShop, targetSrcShop, srcPerson, dstPerson, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, td, covBeforeMap, covAfterMap };
 }
 function tonData() {
   const nhoms = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]);
@@ -1671,7 +1736,7 @@ function render() {
       if (!turnYcdcRes) {
         turnYcdcRes = suggestByTurnover(
           $('iTurnQ').value,
-          $('iTurnShop').value.trim(),
+          (turnScopeMode === 'shop' ? $('iTurnShop').value.trim() : ''),
           soCol,
           $('iTurnSrcKv').value,
           $('iTurnSrcOp').value,
@@ -1682,7 +1747,9 @@ function render() {
           $('cTurnDrain').checked,
           $('cTurnCovFirst').checked,
           n,
-          $('iTurnSrcShop').value.trim()
+          (turnScopeMode === 'shop' ? $('iTurnSrcShop').value.trim() : ''),
+          (turnScopeMode === 'person' ? $('iTurnSrcPerson').value.trim() : ''),
+          (turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : '')
         );
       }
       if ($('iTurnShop').value.trim() && !turnYcdcRes.targetShop) {
@@ -1709,9 +1776,11 @@ function render() {
         }
         const srcLabel = turnYcdcRes.targetSrcShop ? `Nguồn "${turnYcdcRes.targetSrcShop}"` : (turnYcdcRes.srcKv || 'HCM+Tỉnh');
         const dstLabel = turnYcdcRes.targetShop ? `Nhận "${turnYcdcRes.targetShop}"` : (turnYcdcRes.dstKv || 'HCM+Tỉnh');
-        const headScope = (turnYcdcRes.targetSrcShop || turnYcdcRes.targetShop)
-          ? `Model "${turnYcdcRes.qStr || 'Tất cả'}" · ${srcLabel} → ${dstLabel}`
-          : `Model "${turnYcdcRes.qStr || 'Quét toàn bộ 109 shop'}" · Tuyến ${srcLabel} (tồn ${opSrc} ${turnYcdcRes.srcMin}) → ${dstLabel} (tồn ${opDst} ${turnYcdcRes.dstMax})`;
+        const personScope = turnScopeMode === 'person'
+          ? ` · AM/SMKN nguồn: ${turnYcdcRes.srcPerson || 'Tất cả'} → nhận: ${turnYcdcRes.dstPerson || 'Tất cả'}` : '';
+        const headScope = (turnYcdcRes.targetSrcShop || turnYcdcRes.targetShop || turnYcdcRes.srcPerson || turnYcdcRes.dstPerson)
+          ? `Model "${turnYcdcRes.qStr || 'Tất cả'}" · ${srcLabel} → ${dstLabel}${personScope}`
+          : `Model "${turnYcdcRes.qStr || `Quét toàn bộ ${Object.keys(sizes || {}).length} shop`}" · Tuyến ${srcLabel} (tồn ${opSrc} ${turnYcdcRes.srcMin}) → ${dstLabel} (tồn ${opDst} ${turnYcdcRes.dstMax})`;
 
         if (tMode === 'ycdc_pair') {
           const P = highPairs(r);
@@ -1734,7 +1803,7 @@ function render() {
               const modW = l.modSysCls ? l.modSysCls.vqtWeeks : sysW;
               return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td><b>${esc(l.model)}</b></td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td><b>${esc(l.src)}</b></td><td>${l.srcKV}</td><td>${l.srcSize}</td><td>${vqtBadge(l.srcCls, modW ?? sysW)}</td><td>${vqtBadge(l.srcShopCls, sysW)}</td><td class="n">${l.srcModBefore}→${l.srcModAfter}</td><td><b>${esc(l.dst)}</b></td><td>${l.dstKV}</td><td>${l.dstSize}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vqtBadge(l.dstCls, modW ?? sysW)}</td><td>${vqtBadge(l.modSysCls, sysW)}</td><td>${vqtBadge(l.dstShopCls, sysW)}</td><td class="n">${l.dstModBefore}→${l.dstModAfter}</td><td><span class="pill ${l.dstCls.code === 'thieu' ? 'p-thieu' : l.dstSo > 0 ? 'p-vqt' : 'p-phu'}">${esc(l.reason)}</span>${l.srcLowWarn ? ` <span class="pill p-drain-warn" title="Shop nguồn bán được (${l.srcSo}) và tồn còn ${l.srcModAfter} máy sau rút">⚠ Rút hụt nguồn (còn ${l.srcModAfter})</span>` : ''}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
             }).join('');
-          note = (note ? note + ' ' : '') + `${headScope} · Kỳ ${turnYcdcRes.soCol}: ${r.length.toLocaleString('vi-VN')} lượt gợi ý chuyển${covTxt}.` + (doneSet.size ? ` Đã hoàn thành ${doneSet.size} phiếu hôm nay.` : '');
+          note = (note ? note + ' ' : '') + `${headScope} · Kỳ ${turnYcdcRes.soCol}: ${r.length.toLocaleString('vi-VN')} lượt gợi ý chuyển${covTxt}.` + (r.length === 0 && turnScopeMode === 'person' ? ' Không có cặp shop phù hợp đồng thời với model, AM/SMKN và điều kiện tồn/VQT đã chọn.' : '') + (doneSet.size ? ` Đã hoàn thành ${doneSet.size} phiếu hôm nay.` : '');
         }
       }
     } else if (tMode === 'shop') {
@@ -2005,13 +2074,40 @@ function saveTurnPrefs() {
     if (typeof p.covFirst === 'boolean') $('cTurnCovFirst').checked = p.covFirst;
   } catch (e) {}
 })();
+let turnScopeMode = 'all';
+function refreshTurnPersonOptions() {
+  const people = [...new Set(Object.values(shopPeople || {}).flat().filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  const dl = $('turnPeopleList');
+  if (dl) dl.innerHTML = people.map(p => `<option value="${esc(p)}" label="${esc(shortPersonName(p))}"></option>`).join('');
+}
+refreshTurnPersonOptions();
+function setTurnScopeMode(mode) {
+  turnScopeMode = mode;
+  $('iTurnScopeMode').value = mode;
+  $('turnPersonSrcWrap').hidden = mode !== 'person';
+  $('turnPersonDstWrap').hidden = mode !== 'person';
+  $('turnShopSrcWrap').hidden = mode !== 'shop';
+  $('turnShopDstWrap').hidden = mode !== 'shop';
+  $('bSwapTurnShop').hidden = mode !== 'shop';
+  if (mode !== 'shop') { $('iTurnSrcShop').value = ''; $('iTurnShop').value = ''; }
+  if (mode !== 'person') { $('iTurnSrcPerson').value = ''; $('iTurnDstPerson').value = ''; }
+  if (result && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair')) runTurnYcdc();
+}
+$('iTurnScopeMode').addEventListener('change', () => setTurnScopeMode($('iTurnScopeMode').value));
+setTurnScopeMode($('iTurnScopeMode').value || 'all');
 function runTurnYcdc() {
   if (!rows || !result) return;
+  if (turnScopeMode === 'person' && (!$('iTurnSrcPerson').value.trim() || !$('iTurnDstPerson').value.trim())) {
+    return; // Thiếu AM/SMKN nguồn hoặc nhận thì bỏ qua, không hiện popup.
+  }
   saveTurnPrefs();
-  const shopVal = $('iTurnShop').value.trim();
-  const srcShopVal = $('iTurnSrcShop').value.trim();
+  // Làm mới cặp điều chuyển mỗi lần chạy để không ảnh hưởng kết quả lần trước.
+  window._revPairSet = new Set();
+  const shopVal = turnScopeMode === 'shop' ? $('iTurnShop').value.trim() : '';
+  const srcShopVal = turnScopeMode === 'shop' ? $('iTurnSrcShop').value.trim() : '';
+  const modelInput = $('iTurnQ').value.trim(); // Rỗng = tự quét toàn bộ model trong phạm vi đã chọn.
   turnYcdcRes = suggestByTurnover(
-    $('iTurnQ').value,
+    modelInput,
     shopVal,
     $('iTurnSoCol').value,
     $('iTurnSrcKv').value,
@@ -2023,13 +2119,18 @@ function runTurnYcdc() {
     $('cTurnDrain').checked,
     $('cTurnCovFirst').checked,
     $('fNhom').value,
-    srcShopVal
+    srcShopVal,
+    (turnScopeMode === 'person' ? $('iTurnSrcPerson').value.trim() : ''),
+    (turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : '')
   );
   if ($('iTurnMode').value !== 'ycdc' && $('iTurnMode').value !== 'ycdc_pair') $('iTurnMode').value = 'ycdc';
   render();
   updateDoneBarUI();
 }
 $('bTurnYcdc').onclick = () => runTurnYcdc();
+['iTurnSrcPerson','iTurnDstPerson'].forEach(id => { $(id).addEventListener('change', () => { if (result && turnScopeMode === 'person') runTurnYcdc(); }); $(id).addEventListener('keydown', e => { if (e.key === 'Enter') runTurnYcdc(); }); });
+$('arrTurnSrcPerson').onclick = () => { $('iTurnSrcPerson').focus(); $('iTurnSrcPerson').dispatchEvent(new Event('input', {bubbles:true})); };
+$('arrTurnDstPerson').onclick = () => { $('iTurnDstPerson').focus(); $('iTurnDstPerson').dispatchEvent(new Event('input', {bubbles:true})); };
 $('bClearTurnModel').onclick = () => {
   $('iTurnQ').value = '';
   if (result) {
@@ -2616,6 +2717,27 @@ function applyCustomColWidths() {
   $('iTurnShop').addEventListener('input', () => openCombo($('iTurnShop'), shopList(), onPickTurnFilter));
   $('iTurnShop').addEventListener('focus', () => { if ($('iTurnShop').value.trim()) openCombo($('iTurnShop'), shopList(), onPickTurnFilter); });
   $('arrTurnDstShop').onclick = e => { e.stopPropagation(); openCombo($('iTurnShop'), shopList(), onPickTurnFilter); $('iTurnShop').focus(); };
+
+  // AM/SMKN: dùng cùng menu xổ xuống có thể tìm kiếm/nhập tay, không phụ thuộc native datalist.
+  const peopleList = () => [...new Set(Object.values(shopPeople || {}).flat().filter(Boolean)
+    .map(shortPersonName).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  ['iTurnSrcPerson','iTurnDstPerson'].forEach(id => {
+    const input = $(id);
+    if (!input) return;
+    input.removeAttribute('list');
+    input.addEventListener('input', () => openCombo(input, peopleList(), onPickTurnFilter));
+    input.addEventListener('focus', () => openCombo(input, peopleList(), onPickTurnFilter));
+  });
+  $('arrTurnSrcPerson').onclick = e => {
+    e.stopPropagation();
+    openCombo($('iTurnSrcPerson'), peopleList(), onPickTurnFilter);
+    $('iTurnSrcPerson').focus();
+  };
+  $('arrTurnDstPerson').onclick = e => {
+    e.stopPropagation();
+    openCombo($('iTurnDstPerson'), peopleList(), onPickTurnFilter);
+    $('iTurnDstPerson').focus();
+  };
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeMenu();
