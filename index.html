@@ -168,7 +168,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   <div id="pTurn" class="panel" hidden>
     <div class="row">
       <label>Kỳ tính VQT<select id="iTurnSoCol" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="SO_30" selected>SO_30 (30 ngày)</option><option value="SO_15">SO_15 (15 ngày)</option><option value="SO_07">SO_07 (7 ngày)</option><option value="SO_03">SO_03 (3 ngày)</option><option value="SO_01">SO_01 (1 ngày)</option></select></label>
-      <label>Chế độ hiển thị<select id="iTurnMode" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="ycdc" selected>Gợi ý YCĐC theo VQT (Chi tiết mã &amp; IMEI)</option><option value="ycdc_pair">Gom chuyến YCĐC theo VQT (Nguồn → Nhận)</option><option value="detail">Bảng VQT &amp; Độ phủ (Shop × Model)</option><option value="shop">Xếp hạng VQT chung từng Shop (theo nhóm lọc)</option><option value="model">Tổng hợp VQT &amp; Độ phủ theo Model</option></select></label>
+      <label>Chế độ hiển thị<select id="iTurnMode" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="ycdc" selected>Gợi ý YCĐC theo VQT (Chi tiết mã &amp; IMEI)</option><option value="ycdc_pair">Gom chuyến YCĐC theo VQT (Nguồn → Nhận)</option><option value="stock">Shop tồn nhiều → Shop tồn ít (theo Model)</option><option value="detail">Bảng VQT &amp; Độ phủ (Shop × Model)</option><option value="shop">Xếp hạng VQT chung từng Shop (theo nhóm lọc)</option><option value="model">Tổng hợp VQT &amp; Độ phủ theo Model</option></select></label>
       <label>Chọn / nhập Model (để trống = tự quét tất cả model)<div style="display:flex;gap:4px;align-items:center"><span class="combo-wrap"><input type="text" id="iTurnQ" autocomplete="off" placeholder="Để trống quét tất cả; hoặc nhập model..." style="width:230px"><button type="button" class="combo-arrow" id="arrModel" title="Sổ danh sách model">▼</button></span><button type="button" class="mini ghost" id="bClearTurnModel" title="Xóa nhanh Model">✕</button></div></label>
       <div class="turn-scope-box" style="display:flex;flex-direction:column;gap:5px;min-width:190px">
         <span style="font-size:12px;color:var(--muted);font-weight:600">Phạm vi điều chuyển</span>
@@ -1060,7 +1060,7 @@ $('fNhom').oninput = () => {
   if (tab === 'high' && rows) runHighFilter();
   else if (tab === 'turn' && rows) {
     const m = $('iTurnMode').value;
-    if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc();
+    if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc();
     else render();
   }
   else render();
@@ -1303,7 +1303,7 @@ function turnoverData(soCol, includeBoForModel, nhomFilter) {
 // - Nguồn: 1. Dư tồn (SO=0, tồn >= 3) -> 2. Tồn cao bán ít (VQT tuần > VQT Model HT, bảo vệ không rút tụt dưới VQT Model HT) -> 3. Phủ tồn (SO=0, tồn 1-2, nếu bật rút hết tồn)
 // - Nhận:  1. Thiếu (SO>0, tồn=0) -> 2. VQT thấp hơn VQT Model HT (cân bằng dần từ VQT thấp nhất lên ngang các shop ưu tiên tới tiệm cận VQT Model HT) -> 3. Tổng tồn thấp
 // - Lấy đúng mã hàng chi tiết có IMEI tồn cục bộ lâu nhất tại shop nguồn
-function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, nhomFilter, srcShopInput, srcPerson, dstPerson) {
+function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, nhomFilter, srcShopInput, srcPerson, dstPerson, priorityMode = 'vqt') {
   const base = YCDC.run(rows, sizes, Object.assign({}, lastCfg, { onlyModels: new Set() }));
   const st = base.state, cfg = base.cfg;
   const nhomSel = String(nhomFilter || '').trim().toUpperCase();
@@ -1403,6 +1403,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
 
         const mSo = modSo[s][mod] || 0;
         const cls = classifyVqt(mq, mSo);
+        if (priorityMode === 'stock') return true; // Chế độ mới: chỉ xếp theo tồn model; vẫn giữ điều kiện tồn nguồn và IMEI ở trên.
         if (cls.code === 'du') return true; // 1. Dư tồn (SO=0, tồn >= 3)
         if (cls.code === 'vqt') {
           // 2. Tồn cao bán ít (VQT > VQT Model HT) và bảo vệ: rút 1 máy xong VQT mới không tụt dưới VQT Model HT
@@ -1431,9 +1432,9 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
         }
         return { s, mq, mSo, cls, shCls, srcTier, bestSku, bestNt };
       }).filter(x => x.bestSku).sort((a, b) =>
-        a.srcTier - b.srcTier ||
+        (priorityMode === 'stock' ? 0 : a.srcTier - b.srcTier) ||
         b.mq - a.mq ||
-        (b.cls.vqtWeeks ?? -1) - (a.cls.vqtWeeks ?? -1) ||
+        (priorityMode === 'stock' ? 0 : (b.cls.vqtWeeks ?? -1) - (a.cls.vqtWeeks ?? -1)) ||
         b.bestNt - a.bestNt ||
         a.s.localeCompare(b.s)
       );
@@ -1454,8 +1455,10 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
           if (nhTgt > 0 && nhCur >= nhTgt * (1 + cfg.tol)) return false;
           const mSo = modSo[r][mod] || 0;
           const cls = classifyVqt(mq, mSo);
-          if (cls.code === 'vqt' && benchWeeks != null && cls.vqtWeeks >= benchWeeks && !targetShop) return false;
-          if ((cls.code === 'phu' || cls.code === 'du') && !targetShop) return false;
+          if (priorityMode !== 'stock') {
+            if (cls.code === 'vqt' && benchWeeks != null && cls.vqtWeeks >= benchWeeks && !targetShop) return false;
+            if ((cls.code === 'phu' || cls.code === 'du') && !targetShop) return false;
+          }
           return true;
         }).map(r => {
           const mq = modQ[r][mod] || 0;
@@ -1468,15 +1471,16 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
             : 2;
           const curEffWeeks = cls.code === 'thieu' ? 0 : (cls.vqtWeeks ?? 9999);
           return { r, mq, mSo, cls, shCls: shInfo.cls, shTot: shInfo.totStock, tier, curEffWeeks };
-        }).sort((a, b) =>
-          (covFirst ? (a.tier - b.tier) : 0) ||
-          (a.tier <= 1 && b.tier <= 1 ? a.curEffWeeks - b.curEffWeeks : a.tier - b.tier) ||
-          b.mSo - a.mSo ||
-          a.mq - b.mq ||
-          (a.shCls.vqtWeeks ?? 9999) - (b.shCls.vqtWeeks ?? 9999) ||
-          a.shTot - b.shTot ||
-          (YCDC.isHCM(a.r) ? 0 : 1) - (YCDC.isHCM(b.r) ? 0 : 1) ||
-          a.r.localeCompare(b.r)
+        }).sort((a, b) => priorityMode === 'stock'
+          ? a.mq - b.mq || b.mSo - a.mSo || a.shTot - b.shTot || a.r.localeCompare(b.r)
+          : (covFirst ? (a.tier - b.tier) : 0) ||
+            (a.tier <= 1 && b.tier <= 1 ? a.curEffWeeks - b.curEffWeeks : a.tier - b.tier) ||
+            b.mSo - a.mSo ||
+            a.mq - b.mq ||
+            (a.shCls.vqtWeeks ?? 9999) - (b.shCls.vqtWeeks ?? 9999) ||
+            a.shTot - b.shTot ||
+            (YCDC.isHCM(a.r) ? 0 : 1) - (YCDC.isHCM(b.r) ? 0 : 1) ||
+            a.r.localeCompare(b.r)
         );
 
         if (!candRecv.length) continue;
@@ -1503,11 +1507,13 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
         modQ[r][mod] = dstModBefore + 1;
 
         const nextDstCls = classifyVqt(modQ[r][mod], rObj.mSo);
-        const reason = rObj.cls.code === 'thieu'
-          ? `Thiếu (bán ${rObj.mSo}, 0→1 lên ${nextDstCls.label} tuần)`
-          : rObj.cls.code === 'vqt'
-            ? `VQT thấp ${rObj.cls.label}→${nextDstCls.label} tuần (tồn ${dstModBefore}→${modQ[r][mod]})`
-            : `Tổng tồn thấp (${rObj.shTot} máy)`;
+        const reason = priorityMode === 'stock'
+          ? `Tồn model thấp hơn (${dstModBefore} máy nhận; nguồn ${srcModBefore} máy)`
+          : rObj.cls.code === 'thieu'
+            ? `Thiếu (bán ${rObj.mSo}, 0→1 lên ${nextDstCls.label} tuần)`
+            : rObj.cls.code === 'vqt'
+              ? `VQT thấp ${rObj.cls.label}→${nextDstCls.label} tuần (tồn ${dstModBefore}→${modQ[r][mod]})`
+              : `Tổng tồn thấp (${rObj.shTot} máy)`;
 
         lines.push({
           stt: lines.length + 1,
@@ -1545,7 +1551,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
     covAfterMap[mod] = scope.filter(s => (modQ[s][mod] || 0) > 0).length;
   }
 
-  return { lines, targetShop, targetSrcShop, srcPerson, dstPerson, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, td, covBeforeMap, covAfterMap };
+  return { lines, targetShop, targetSrcShop, srcPerson, dstPerson, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, priorityMode, td, covBeforeMap, covAfterMap };
 }
 function tonData() {
   const nhoms = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]);
@@ -1627,7 +1633,7 @@ function render() {
   $('fMode').hidden = tab !== 'ton';
   $('pShop').hidden = tab !== 'shop'; $('pHigh').hidden = tab !== 'high'; $('pTurn').hidden = tab !== 'turn'; $('pAnom').hidden = tab !== 'anom';
   if (tab === 'shop' || tab === 'high' || tab === 'turn' || tab === 'anom') $('fKV').hidden = true;
-  $('barDone').hidden = tab !== 'list' && tab !== 'high' && !(tab === 'turn' && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair'));
+  $('barDone').hidden = tab !== 'list' && tab !== 'high' && !(tab === 'turn' && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair' || $('iTurnMode').value === 'stock'));
   if (tab === 'list') {
     const r = filtered(result.lines, {kv: route, txt: l => l.src + ' ' + l.dst + ' ' + l.ten + ' ' + l.imei});
     html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Shop nhận</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Loại</th><th class="n">Tối đa nhận</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
@@ -1732,7 +1738,7 @@ function render() {
       note = '⚠ Chưa nạp file SO (mục 3 ở trên) — số bán hiện bằng 0. Hãy nạp file data bán / SO để tính chính xác VQT.';
     }
 
-    if (tMode === 'ycdc' || tMode === 'ycdc_pair') {
+    if (tMode === 'ycdc' || tMode === 'ycdc_pair' || tMode === 'stock') {
       if (!turnYcdcRes) {
         turnYcdcRes = suggestByTurnover(
           $('iTurnQ').value,
@@ -1749,7 +1755,8 @@ function render() {
           n,
           (turnScopeMode === 'shop' ? $('iTurnSrcShop').value.trim() : ''),
           (turnScopeMode === 'person' ? $('iTurnSrcPerson').value.trim() : ''),
-          (turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : '')
+          (turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : ''),
+          tMode === 'stock' ? 'stock' : 'vqt'
         );
       }
       if ($('iTurnShop').value.trim() && !turnYcdcRes.targetShop) {
@@ -1776,11 +1783,12 @@ function render() {
         }
         const srcLabel = turnYcdcRes.targetSrcShop ? `Nguồn "${turnYcdcRes.targetSrcShop}"` : (turnYcdcRes.srcKv || 'HCM+Tỉnh');
         const dstLabel = turnYcdcRes.targetShop ? `Nhận "${turnYcdcRes.targetShop}"` : (turnYcdcRes.dstKv || 'HCM+Tỉnh');
+        const priorityLabel = turnYcdcRes.priorityMode === 'stock' ? ' · Ưu tiên tồn model nhiều → ít' : '';
         const personScope = turnScopeMode === 'person'
           ? ` · AM/SMKN nguồn: ${turnYcdcRes.srcPerson || 'Tất cả'} → nhận: ${turnYcdcRes.dstPerson || 'Tất cả'}` : '';
         const headScope = (turnYcdcRes.targetSrcShop || turnYcdcRes.targetShop || turnYcdcRes.srcPerson || turnYcdcRes.dstPerson)
-          ? `Model "${turnYcdcRes.qStr || 'Tất cả'}" · ${srcLabel} → ${dstLabel}${personScope}`
-          : `Model "${turnYcdcRes.qStr || `Quét toàn bộ ${Object.keys(sizes || {}).length} shop`}" · Tuyến ${srcLabel} (tồn ${opSrc} ${turnYcdcRes.srcMin}) → ${dstLabel} (tồn ${opDst} ${turnYcdcRes.dstMax})`;
+          ? `Model "${turnYcdcRes.qStr || 'Tất cả'}" · ${srcLabel} → ${dstLabel}${personScope}${priorityLabel}`
+          : `Model "${turnYcdcRes.qStr || `Quét toàn bộ ${Object.keys(sizes || {}).length} shop`}" · Tuyến ${srcLabel} (tồn ${opSrc} ${turnYcdcRes.srcMin}) → ${dstLabel} (tồn ${opDst} ${turnYcdcRes.dstMax})${priorityLabel}`;
 
         if (tMode === 'ycdc_pair') {
           const P = highPairs(r);
@@ -2091,15 +2099,13 @@ function setTurnScopeMode(mode) {
   $('bSwapTurnShop').hidden = mode !== 'shop';
   if (mode !== 'shop') { $('iTurnSrcShop').value = ''; $('iTurnShop').value = ''; }
   if (mode !== 'person') { $('iTurnSrcPerson').value = ''; $('iTurnDstPerson').value = ''; }
-  if (result && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair')) runTurnYcdc();
+  if (result && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair' || $('iTurnMode').value === 'stock')) runTurnYcdc();
 }
 $('iTurnScopeMode').addEventListener('change', () => setTurnScopeMode($('iTurnScopeMode').value));
 setTurnScopeMode($('iTurnScopeMode').value || 'all');
 function runTurnYcdc() {
   if (!rows || !result) return;
-  if (turnScopeMode === 'person' && (!$('iTurnSrcPerson').value.trim() || !$('iTurnDstPerson').value.trim())) {
-    return; // Thiếu AM/SMKN nguồn hoặc nhận thì bỏ qua, không hiện popup.
-  }
+  // Cho phép lọc một chiều: bỏ trống AM/SMKN nguồn = toàn bộ shop nguồn; chọn AM/SMKN nhận = chỉ shop nhận thuộc người đó.
   saveTurnPrefs();
   // Làm mới cặp điều chuyển mỗi lần chạy để không ảnh hưởng kết quả lần trước.
   window._revPairSet = new Set();
@@ -2121,9 +2127,10 @@ function runTurnYcdc() {
     $('fNhom').value,
     srcShopVal,
     (turnScopeMode === 'person' ? $('iTurnSrcPerson').value.trim() : ''),
-    (turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : '')
+    (turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : ''),
+    $('iTurnMode').value === 'stock' ? 'stock' : 'vqt'
   );
-  if ($('iTurnMode').value !== 'ycdc' && $('iTurnMode').value !== 'ycdc_pair') $('iTurnMode').value = 'ycdc';
+  if ($('iTurnMode').value !== 'ycdc' && $('iTurnMode').value !== 'ycdc_pair' && $('iTurnMode').value !== 'stock') $('iTurnMode').value = 'ycdc';
   render();
   updateDoneBarUI();
 }
@@ -2135,21 +2142,21 @@ $('bClearTurnModel').onclick = () => {
   $('iTurnQ').value = '';
   if (result) {
     const m = $('iTurnMode').value;
-    if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc(); else render();
+    if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc(); else render();
   }
 };
 $('bClearTurnShop').onclick = () => {
   $('iTurnShop').value = '';
   if (result) {
     const m = $('iTurnMode').value;
-    if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc(); else render();
+    if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc(); else render();
   }
 };
 $('bClearTurnSrcShop').onclick = () => {
   $('iTurnSrcShop').value = '';
   if (result) {
     const m = $('iTurnMode').value;
-    if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc(); else render();
+    if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc(); else render();
   }
 };
 $('bSwapTurnShop').onclick = () => {
@@ -2158,7 +2165,7 @@ $('bSwapTurnShop').onclick = () => {
   $('iTurnShop').value = tmp;
   if (result) {
     const m = $('iTurnMode').value;
-    if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc(); else render();
+    if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc(); else render();
   }
 };
 $('iTurnSrcShop').addEventListener('keydown', e => {
@@ -2174,23 +2181,23 @@ $('iTurnShop').addEventListener('keydown', e => {
   if (!result) return;
   saveTurnPrefs();
   const m = $('iTurnMode').value;
-  if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc();
+  if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc();
   else render();
 });
 ['iTurnSrcKv', 'iTurnSrcOp', 'iTurnSrcMin', 'iTurnDstKv', 'iTurnDstOp', 'iTurnDstMax', 'cTurnDrain', 'cTurnCovFirst'].forEach(id => $(id).onchange = () => {
   if (!result) return;
   const m = $('iTurnMode').value;
-  if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc();
+  if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc();
 });
 $('iTurnQ').oninput = () => {
   if (!result) return;
   const m = $('iTurnMode').value;
-  if (m !== 'ycdc' && m !== 'ycdc_pair') render();
+  if (m !== 'ycdc' && m !== 'ycdc_pair' && m !== 'stock') render();
 };
 $('iTurnShop').oninput = () => {
   if (!result) return;
   const m = $('iTurnMode').value;
-  if (m !== 'ycdc' && m !== 'ycdc_pair') render();
+  if (m !== 'ycdc' && m !== 'ycdc_pair' && m !== 'stock') render();
 };
 
 $('bConfirmDone').onclick = () => {
@@ -2697,7 +2704,7 @@ function applyCustomColWidths() {
     openCombo($('iTurnQ'), modelList(), () => {
       if (result) {
         const m = $('iTurnMode').value;
-        if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc(); else render();
+        if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc(); else render();
       }
     });
   });
@@ -2707,7 +2714,7 @@ function applyCustomColWidths() {
   const onPickTurnFilter = () => {
     if (result) {
       const m = $('iTurnMode').value;
-      if (m === 'ycdc' || m === 'ycdc_pair') runTurnYcdc(); else render();
+      if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc(); else render();
     }
   };
   $('iTurnSrcShop').addEventListener('input', () => openCombo($('iTurnSrcShop'), shopList(), onPickTurnFilter));
