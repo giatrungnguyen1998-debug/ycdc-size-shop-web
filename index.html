@@ -2317,7 +2317,7 @@ function subTickets() {
   tickets = tickets.filter(x => x.date === today);
   ticketUnsub = db.collection('tickets').where('date', '==', today).onSnapshot(s => {
     tickets = s.docs.map(d => Object.assign({id: d.id}, d.data())); resolveNames(tickets.map(x => x.by)); if (rows) recompute();
-  }, e => { $('msg').textContent = 'Mất kết nối danh sách phiếu (' + e.code + '). Tải lại trang để kết nối lại.'; });
+  }, e => { $('msg').textContent = 'Mất kết nối danh sách phiếu (' + (e.code || e.message) + '). Tải lại trang để kết nối lại.'; });
 }
 async function pruneOld() {
   if (!canWrite) return;
@@ -2326,41 +2326,161 @@ async function pruneOld() {
 }
 today = todayVN();
 
-// Cloudflare Pages + KV shared-data adapter. Existing calculation/UI code remains unchanged.
-function createSharedKvDb() {
-  const api = async (method, key, value) => {
-    const url = method === 'GET' ? ('/api/data?' + (key.endsWith('/') ? 'prefix=' : 'key=') + encodeURIComponent(key)) : '/api/data';
-    const res = await fetch(url, { method, headers: {'content-type':'application/json'},
-      body: method === 'GET' ? undefined : JSON.stringify({key, value}) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || 'Lỗi kết nối kho dữ liệu chung'), {code:data.code || res.status});
-    return data;
-  };
-  const doc = path => ({
-    set: value => api('PUT', path, value),
-    get: async () => { const x=await api('GET',path); return {exists:!!x.exists,data:()=>x.value}; },
-    delete: () => api('DELETE',path),
-    onSnapshot: (cb,err) => { let stopped=false,last=''; const poll=async()=>{ if(stopped)return;
-      try { const x=await api('GET',path), sig=JSON.stringify(x.exists?x.value:null); if(sig!==last){last=sig;cb({exists:!!x.exists,data:()=>x.value});} }
-      catch(e){if(err)err(e);} if(!stopped)setTimeout(poll,5000); }; poll(); return ()=>{stopped=true;}; }
+// Supabase Storage shared-data adapter (bucket PUBLIC "shared-data", no credit card required).
+function createSupabaseStorageDb() {
+  const SB_URL = 'https://bqsnwtfvdmnadwvxdtzw.supabase.co';
+  const SB_KEY = 'sb_publishable_7PsbGMXr_HAeTAoolTaCcg_mE5n0yQw';
+  const BUCKET = 'shared-data';
+
+  const cleanPath = p => String(p || '').replace(/^\/+|\/+$/g, '').split('/').map(encodeURIComponent).join('/');
+  const authHeaders = () => ({
+    apikey: SB_KEY,
+    Authorization: 'Bearer ' + SB_KEY
   });
+
+  async function readJson(keyPath) {
+    const enc = cleanPath(keyPath);
+    const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${enc}?t=${Date.now()}`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if (res.status === 404 || res.status === 400) {
+      return { exists: false, value: null };
+    }
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw Object.assign(new Error(txt || 'Lỗi đọc dữ liệu từ Supabase Storage'), { code: res.status });
+    }
+    const txt = await res.text();
+    if (!txt) return { exists: false, value: null };
+    return { exists: true, value: JSON.parse(txt) };
+  }
+
+  async function writeJson(keyPath, value) {
+    const enc = cleanPath(keyPath);
+    const url = `${SB_URL}/storage/v1/object/${BUCKET}/${enc}`;
+    const blob = new Blob([JSON.stringify(value)], { type: 'application/json' });
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: Object.assign({}, authHeaders(), {
+        'x-upsert': 'true',
+        'content-type': 'application/json'
+      }),
+      body: blob
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(errJson.message || errJson.error || 'Lỗi ghi dữ liệu lên Supabase Storage'), { code: res.status });
+    }
+  }
+
+  async function deleteJson(keyPath) {
+    const enc = cleanPath(keyPath);
+    const url = `${SB_URL}/storage/v1/object/${BUCKET}/${enc}`;
+    const res = await fetch(url, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    if (!res.ok && res.status !== 404) {
+      const errJson = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(errJson.message || errJson.error || 'Lỗi xóa dữ liệu trên Supabase Storage'), { code: res.status });
+    }
+  }
+
+  async function listFolder(prefix) {
+    const folder = String(prefix || '').replace(/^\/+|\/+$/g, '');
+    const res = await fetch(`${SB_URL}/storage/v1/object/list/${BUCKET}`, {
+      method: 'POST',
+      headers: Object.assign({}, authHeaders(), { 'content-type': 'application/json' }),
+      body: JSON.stringify({ prefix: folder, limit: 500 })
+    });
+    if (!res.ok) return [];
+    const arr = await res.json().catch(() => []);
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (const item of arr) {
+      if (!item || !item.name || item.name.endsWith('/')) continue;
+      const fullKey = folder ? `${folder}/${item.name}` : item.name;
+      const got = await readJson(fullKey).catch(() => ({ exists: false }));
+      if (got.exists) out.push({ key: fullKey, value: got.value });
+    }
+    return out;
+  }
+
+  const doc = path => ({
+    set: value => writeJson(path, value),
+    get: async () => {
+      const x = await readJson(path);
+      return { exists: !!x.exists, data: () => x.value };
+    },
+    delete: () => deleteJson(path),
+    onSnapshot: (cb, err) => {
+      let stopped = false, last = '';
+      const poll = async () => {
+        if (stopped) return;
+        try {
+          const x = await readJson(path);
+          const sig = JSON.stringify(x.exists ? x.value : null);
+          if (sig !== last) {
+            last = sig;
+            cb({ exists: !!x.exists, data: () => x.value });
+          }
+        } catch (e) {
+          if (err) err(e);
+        }
+        if (!stopped) setTimeout(poll, 6000);
+      };
+      poll();
+      return () => { stopped = true; };
+    }
+  });
+
   const collection = name => ({
-    doc: id => Object.assign({},doc(`${name}/${id}`),{acquire:async()=>({acquired:true})}),
-    where: (field,op,value) => ({
-      limit: n => ({get:async()=>{const x=await api('GET',`${name}/`);const docs=(x.items||[]).filter(it=>op==='<'?it.value[field]<value:it.value[field]===value).slice(0,n).map(it=>({id:it.key.slice(name.length+1),data:()=>it.value}));return {docs};}}),
-      onSnapshot: (cb,err) => {let stopped=false,last='';const poll=async()=>{if(stopped)return;try{const x=await api('GET',`${name}/`);const docs=(x.items||[]).filter(it=>op==='<'?it.value[field]<value:it.value[field]===value).map(it=>({id:it.key.slice(name.length+1),data:()=>it.value}));const sig=JSON.stringify(docs.map(d=>[d.id,d.data()]));if(sig!==last){last=sig;cb({docs});}}catch(e){if(err)err(e);}if(!stopped)setTimeout(poll,5000);};poll();return()=>{stopped=true;};}
+    doc: id => Object.assign({}, doc(`${name}/${id}`), { acquire: async () => ({ acquired: true }) }),
+    where: (field, op, value) => ({
+      limit: n => ({
+        get: async () => {
+          const items = await listFolder(name);
+          const docs = items
+            .filter(it => it.value && (op === '<' ? it.value[field] < value : it.value[field] === value))
+            .slice(0, n)
+            .map(it => ({ id: it.key.slice(name.length + 1), data: () => it.value }));
+          return { docs };
+        }
+      }),
+      onSnapshot: (cb, err) => {
+        let stopped = false, last = '';
+        const poll = async () => {
+          if (stopped) return;
+          try {
+            const items = await listFolder(name);
+            const docs = items
+              .filter(it => it.value && (op === '<' ? it.value[field] < value : it.value[field] === value))
+              .map(it => ({ id: it.key.slice(name.length + 1), data: () => it.value }));
+            const sig = JSON.stringify(docs.map(d => [d.id, d.data()]));
+            if (sig !== last) {
+              last = sig;
+              cb({ docs });
+            }
+          } catch (e) {
+            if (err) err(e);
+          }
+          if (!stopped) setTimeout(poll, 6000);
+        };
+        poll();
+        return () => { stopped = true; };
+      }
     })
   });
-  return {doc,collection};
+
+  return { doc, collection };
 }
 (async () => {
-  try { db = createSharedKvDb(); } catch (e) { db = null; }
+  try { db = createSupabaseStorageDb(); } catch (e) { db = null; }
   try { const idKey='ycdc_team_member_id'; me=localStorage.getItem(idKey)||('member_'+Math.random().toString(36).slice(2,10)); localStorage.setItem(idKey,me); user={id:async()=>me,profiles:async ids=>Object.fromEntries(ids.map(id=>[id,{name:'Thành viên'}]))}; } catch(e) { user=null; me=''; }
   if (user) { try { me = await user.id(); } catch (e) {} try { const w = user.can && await user.can('data.write'); if (w === false) canWrite = false; } catch (e) {} }
   if (me) resolveNames([me]);
   showWho();
   if (!db) return;
-  const timer = setTimeout(() => { if (!dsMeta) $('dsInfo').textContent = 'Chưa kết nối được dữ liệu chung, thử lại sau.'; }, 10000);
+  const timer = setTimeout(() => { if (!dsMeta) $('dsInfo').textContent = 'Chưa có dữ liệu chung — hãy nạp file IMEI.'; }, 8000);
   db.doc('meta/current').onSnapshot(s => { clearTimeout(timer); dsMeta = s.exists ? s.data() : null; if (dsMeta) resolveNames([dsMeta.by]); showWho(); loadDataset(dsMeta); }, e => { clearTimeout(timer); showWho(); });
   db.doc('meta/sizes').onSnapshot(s => { if (s.exists && s.data().map) { sizes = s.data().map; $('sSize').textContent = `Size chung: ${s.data().file || ''} · ${Object.keys(sizes).length} shop`; if (rows) recompute(); } }, () => {});
   db.doc('meta/so').onSnapshot(s => { if (s.exists) loadSoDataset(s.data()); }, () => {});
