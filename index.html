@@ -24,10 +24,6 @@ html[data-theme="light"]{--bg:#f4f7fb;--card:#ffffff;--ink:#0f172a;--mut:#475569
 .combo-item:hover,.combo-item.active{background:var(--acc2);color:var(--acc);font-weight:600}
 .th-resizer{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize;user-select:none;background:transparent}
 .th-resizer:hover,.th-resizing{background:var(--acc)}
-.tr-resizer{position:absolute;left:0;right:0;bottom:0;height:5px;cursor:row-resize;user-select:none;background:transparent;z-index:4}
-.tr-resizer:hover,.tr-resizing{background:var(--acc)}
-body.is-row-resizing{cursor:row-resize!important;user-select:none!important}
-td.has-row-resizer{position:relative}
 th.freeze-col{position:sticky;z-index:3;background:var(--card);box-shadow:1px 0 0 var(--line)}
 td.freeze-col{position:sticky;z-index:2;background:var(--card);box-shadow:1px 0 0 var(--line)}
 tr.tot td.freeze-col{background:var(--acc2)}
@@ -241,7 +237,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   <div class="tw-bar" id="twBar" hidden>
     <button type="button" class="mini sec" id="bTblResetSize">Mặc định</button>
     <button type="button" class="mini sec" id="bToggleWrap" title="Bật/tắt xuống dòng khi cột hẹp">Xuống dòng: Tắt</button>
-    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (cột đầu tiên) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
+    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Nháy đúp biên cột để tự vừa khít chữ.</span>
   </div>
   <div class="tw" id="twBox"><table id="tbl"></table></div>
   <div id="barDone" class="row" style="margin-top:10px;align-items:center;justify-content:space-between" hidden>
@@ -2637,10 +2633,6 @@ $('bAnomRun').onclick = () => { if (result) { tab = 'anom'; document.querySelect
 })();
 
 const customColWidths = {};
-const customRowHeights = {};
-function getRowResizeKey(tr, rIdx) {
-  return tab + '|' + rIdx;
-}
 function autoFitColumn(colIdx) {
   const T = $('tbl');
   if (!T || !T.rows.length) return;
@@ -2697,45 +2689,6 @@ function autoFitColumn(colIdx) {
   });
 })();
 
-(function wireExcelRowResize() {
-  let rowDrag = null;
-  document.addEventListener('mousedown', e => {
-    const handle = e.target.closest('.tr-resizer');
-    if (!handle) return;
-    const td = handle.parentElement;
-    const tr = td.parentElement;
-    const rIdx = [...tr.parentElement.children].indexOf(tr);
-    const startH = tr.getBoundingClientRect().height;
-    rowDrag = { tr, rIdx, handle, startY: e.clientY, startH };
-    handle.classList.add('tr-resizing');
-    document.body.classList.add('is-row-resizing');
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  document.addEventListener('dblclick', e => {
-    const handle = e.target.closest('.tr-resizer');
-    if (!handle) return;
-    const tr = handle.parentElement.parentElement;
-    const rIdx = [...tr.parentElement.children].indexOf(tr);
-    delete customRowHeights[getRowResizeKey(tr, rIdx)];
-    tr.style.height = '';
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  document.addEventListener('mousemove', e => {
-    if (!rowDrag) return;
-    const nextH = Math.max(24, Math.round(rowDrag.startH + (e.clientY - rowDrag.startY)));
-    customRowHeights[getRowResizeKey(rowDrag.tr, rowDrag.rIdx)] = nextH;
-    rowDrag.tr.style.height = nextH + 'px';
-  });
-  document.addEventListener('mouseup', () => {
-    if (!rowDrag) return;
-    rowDrag.handle.classList.remove('tr-resizing');
-    document.body.classList.remove('is-row-resizing');
-    rowDrag = null;
-  });
-})();
-
 function applyCustomColWidths() {
   const T = $('tbl');
   if (!T || !T.rows.length) return;
@@ -2779,19 +2732,6 @@ function applyCustomColWidths() {
 
   for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
     const row = T.rows[rIdx];
-    const hKey = getRowResizeKey(row, rIdx);
-    const savedH = customRowHeights[hKey];
-    row.style.height = savedH ? savedH + 'px' : '';
-    const firstTd = row.cells[0];
-    if (firstTd) {
-      if (!firstTd.classList.contains('freeze-col')) firstTd.classList.add('has-row-resizer');
-      if (!firstTd.querySelector('.tr-resizer')) {
-        const rz = document.createElement('span');
-        rz.className = 'tr-resizer';
-        rz.title = 'Kéo dọc để chỉnh chiều cao dòng · Nháy đúp để về mặc định';
-        firstTd.appendChild(rz);
-      }
-    }
     for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
       const td = row.cells[cIdx];
       const w = customColWidths[tab + '|' + cIdx];
@@ -2829,9 +2769,6 @@ function applyCustomColWidths() {
     }
     Object.keys(customColWidths).forEach(k => {
       if (k.startsWith(tab + '|')) delete customColWidths[k];
-    });
-    Object.keys(customRowHeights).forEach(k => {
-      if (k.startsWith(tab + '|')) delete customRowHeights[k];
     });
     applyCustomColWidths();
   };
