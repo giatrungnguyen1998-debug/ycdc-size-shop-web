@@ -944,10 +944,18 @@ function mapSoShop(rawK) {
     const cand = `${parts[1]} ${parts[parts.length - 1]}`;
     const m1 = allShops.find(s => key(s) === cand);
     if (m1) return m1;
+    const candNoSlash = cand.replace(/\//g, '');
+    const m1s = allShops.find(s => key(s).replace(/\//g, '') === candNoSlash);
+    if (m1s) return m1s;
   }
-  // Khớp theo mã cuối cùng nếu duy nhất
+  // Khớp theo mã cuối cùng nếu duy nhất (hỗ trợ cả mã có dấu '/')
   const lastTok = parts[parts.length - 1] || u;
-  const m2 = allShops.filter(s => key(s).endsWith(' ' + lastTok) || key(s) === lastTok);
+  const lastTokNoSlash = lastTok.replace(/\//g, '');
+  const m2 = allShops.filter(s => {
+    const ks = key(s);
+    const ksNoSlash = ks.replace(/\//g, '');
+    return ks.endsWith(' ' + lastTok) || ks === lastTok || ksNoSlash.endsWith(' ' + lastTokNoSlash) || ksNoSlash === lastTokNoSlash;
+  });
   return m2.length === 1 ? m2[0] : u;
 }
 function buildSoSalesMap(list) {
