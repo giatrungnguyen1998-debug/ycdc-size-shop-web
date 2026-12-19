@@ -249,7 +249,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
       <button id="bClearTick" class="sec">Bỏ chọn tick</button>
       <button id="bResetDone" class="sec ghost" hidden>Khôi phục phiếu đã hoàn thành (<span id="cntDone">0</span>)</button>
     </div>
-    <span class="note" id="doneHint">Tick chọn ở cột cuối mỗi dòng rồi bấm <b>Hoàn thành</b> — hệ thống sẽ tự trừ tồn shop nguồn, cộng tồn shop nhận và tính lại gợi ý để tránh chuyển trùng.</span>
+    <span class="note" id="doneHint">Tick chọn ở cột cuối mỗi dòng rồi bấm <b>Hoàn thành</b> — hệ thống sẽ tự trừ tồn shop nguồn, cộng tồn shop nhận và cập nhật cột <b>Chuyển đi / Nhận về</b> ở tab Theo dõi tồn shop.</span>
   </div>
   <p class="note" id="tnote"></p>
 </section>
@@ -305,7 +305,7 @@ function formatShopLabel(name) {
     const excluded = {};
     const stock = {}, nhomTot = {}, modelInfo = {}, nhoms = new Set();
     shops.forEach(s => { stock[s] = {}; nhomTot[s] = {}; });
-    let used = 0, inTransit = 0; const ddBy = {};
+    let used = 0, inTransit = 0; const ddBy = {}, readyBy = {};
     for (const r of rows) {
       const khoRaw = String(r.kho || '').trim();
       const upKho = khoRaw.toUpperCase();
@@ -319,7 +319,8 @@ function formatShopLabel(name) {
       const st = stock[kho];
       const e = st[r.ten] || (st[r.ten] = { tot: 0, onhand: [], nhom: r.nhom });
       e.tot++;
-      if (r.dd) { inTransit++; const o = ddBy[kho] || (ddBy[kho] = {}); o[r.nhom] = (o[r.nhom] || 0) + 1; } else e.onhand.push({ imei: r.imei, nt: r.nt });
+      if (r.dd) { inTransit++; const o = ddBy[kho] || (ddBy[kho] = {}); o[r.nhom] = (o[r.nhom] || 0) + 1; }
+      else { e.onhand.push({ imei: r.imei, nt: r.nt }); const o = readyBy[kho] || (readyBy[kho] = {}); o[r.nhom] = (o[r.nhom] || 0) + 1; }
       nhomTot[kho][r.nhom] = (nhomTot[kho][r.nhom] || 0) + 1;
       nhoms.add(r.nhom);
       const m = modelInfo[r.ten] || (modelInfo[r.ten] = { ten: r.ten, nhom: r.nhom, tot: 0 });
@@ -360,7 +361,7 @@ function formatShopLabel(name) {
         }
       }
       if (dt.dst && stock[dt.dst]) {
-        const nh = (stock[dt.src] && stock[dt.src][dt.ten] && stock[dt.src][dt.ten].nhom) ||
+        const nh = dt.nhom || (stock[dt.src] && stock[dt.src][dt.ten] && stock[dt.src][dt.ten].nhom) ||
           (stock[dt.dst][dt.ten] && stock[dt.dst][dt.ten].nhom) ||
           (modelInfo[dt.ten] && modelInfo[dt.ten].nhom);
         if (nh) {
@@ -440,7 +441,7 @@ function formatShopLabel(name) {
       }
     }
     const after = snapshotBalance();
-    return { cfg, lines, before, after, used, inTransit, ddBy, sizes, state: { stock, nhomTot, target, modelInfo, scopeOf, shops, ticketDst }, tickets: tk, excluded, shops: shops.length, models: Object.keys(modelInfo).length, nhomTotal };
+    return { cfg, lines, before, after, used, inTransit, ddBy, readyBy, sizes, state: { stock, nhomTot, target, modelInfo, scopeOf, shops, ticketDst }, tickets: tk, excluded, shops: shops.length, models: Object.keys(modelInfo).length, nhomTotal };
 
     function fill(s, nh) { const t = target[nh][s]; return t ? (nhomTot[s][nh] || 0) / t : 99; }
     function snapshotBalance() {
@@ -1388,22 +1389,39 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
   }
   return { lines, targetShop, targetSrcShop, srcPerson, dstPerson, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, priorityMode, td, covBeforeMap, covAfterMap };
 }
-function tonData() {
+function tonData(nhomFilter) {
   const nhoms = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]);
+  const selNhom = String(nhomFilter || '').trim().toUpperCase();
   const get = arr => { const m = {}; arr.forEach(x => (m[x.shop] || (m[x.shop] = {}))[x.nhom] = x); return m; };
   const B = get(result.before), A = get(result.after), SO = {A: 0, B: 1, C: 2, D: 3};
   const shops = Object.keys(result.sizes).map(s => {
-    const r = {shop: s, size: result.sizes[s], kv: YCDC.isHCM(s) ? 'HCM' : 'Tỉnh', c: {}, tb: 0, ta: 0, dd: 0, out: 0, inn: 0};
+    const r = {shop: s, size: result.sizes[s], kv: YCDC.isHCM(s) ? 'HCM' : 'Tỉnh', c: {}, tb: 0, ready: 0, ta: 0, dd: 0, out: 0, inn: 0};
     nhoms.forEach(nh => {
       const b = B[s] && B[s][nh], a = A[s] && A[s][nh];
-      const x = {b: b ? b.n : 0, a: a ? a.n : 0, target: (a || b || {}).target || 0, status: a ? a.status : (b ? b.status : ''), dd: (result.ddBy[s] || {})[nh] || 0};
-      r.c[nh] = x; r.tb += x.b; r.ta += x.a; r.dd += x.dd;
+      const dd = (result.ddBy[s] || {})[nh] || 0;
+      const ready = (result.readyBy && result.readyBy[s] ? (result.readyBy[s][nh] || 0) : Math.max(0, (b ? b.n : 0) - dd));
+      const x = {b: b ? b.n : 0, ready, a: a ? a.n : 0, target: (a || b || {}).target || 0, status: a ? a.status : (b ? b.status : ''), dd};
+      r.c[nh] = x;
+      if (!selNhom || nh === selNhom) {
+        r.tb += x.b; r.ready += x.ready; r.dd += x.dd;
+      }
     });
     return r;
   });
-  result.lines.forEach(l => { const s = shops.find(x => x.shop === l.src); if (s) s.out++; const d = shops.find(x => x.shop === l.dst); if (d) d.inn++; });
+  const seenDone = new Set();
+  for (const dt of doneTickets.filter(x => x.date === today)) {
+    const src = canonicalShop(dt.src), dst = canonicalShop(dt.dst);
+    const dk = dt.dkey || `${dt.ten}|${dt.imei}|${src}|${dst}`;
+    if (seenDone.has(dk)) continue;
+    seenDone.add(dk);
+    const nh = dt.nhom || (result.state.modelInfo[dt.ten] && result.state.modelInfo[dt.ten].nhom) || '';
+    if (selNhom && nh !== selNhom) continue;
+    const sObj = shops.find(x => x.shop === src); if (sObj) sObj.out++;
+    const dObj = shops.find(x => x.shop === dst); if (dObj) dObj.inn++;
+  }
+  shops.forEach(r => { r.ta = r.tb - r.out + r.inn; });
   shops.sort((a, b) => a.kv.localeCompare(b.kv) || SO[a.size] - SO[b.size] || b.ta - a.ta);
-  return {nhoms, shops};
+  return {nhoms, shops, selNhom};
 }
 
 function detectAbnormalStock(maxDays, minQty, scopeMode, groupBy) {
@@ -1455,7 +1473,7 @@ function render() {
     html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Shop nhận</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Loại</th><th class="n">Tối đa nhận</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
       r.slice(0, 3000).map(l => {
         const keyLine = doneKey(l), isChecked = pendingTickSet.has(keyLine);
-        return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td>${esc(formatShopLabel(l.src))}</td><td>${l.srcSize}</td><td class="n">${l.srcBefore}→${l.srcAfter}</td><td>${esc(formatShopLabel(l.dst))}</td><td>${l.dstSize}</td><td class="n">${l.dstBefore}→${l.dstAfter}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td class="n">${l.cap}</td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
+        return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td>${esc(formatShopLabel(l.src))}</td><td>${l.srcSize}</td><td class="n">${l.srcBefore}→${l.srcAfter}</td><td>${esc(formatShopLabel(l.dst))}</td><td>${l.dstSize}</td><td class="n">${l.dstBefore}→${l.dstAfter}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td class="n">${l.cap}</td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
       }).join('');
     note = `${r.length.toLocaleString('vi-VN')} dòng` + (r.length > 3000 ? ' (hiển thị 3.000 dòng đầu, file Excel có đủ)' : '') + (doneSet.size ? ` · Đã hoàn thành ${doneSet.size} phiếu hôm nay.` : '');
   } else if (tab === 'pair') {
@@ -1505,7 +1523,7 @@ function render() {
           `<tr class="tot"><td></td><td><b>Tổng (${P.length} cặp shop)</b></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="n"><b>${fmt(totMay)}</b></td><td></td><td></td><td></td></tr>` +
           P.map((p, i) => {
             const keys = p.lines.map(doneKey), allPicked = keys.length > 0 && keys.every(k => pendingTickSet.has(k));
-            const payload = esc(JSON.stringify(p.lines.map(x => ({ dkey: doneKey(x), ten: x.ten, imei: x.imei, src: x.src, dst: x.dst }))));
+            const payload = esc(JSON.stringify(p.lines.map(x => ({ dkey: doneKey(x), nhom: x.nhom, ten: x.ten, imei: x.imei, src: x.src, dst: x.dst }))));
             return `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(p.src))}</b></td><td>${p.srcKV}</td><td>${p.srcSize}</td><td><b>${esc(formatShopLabel(p.dst))}</b></td><td>${p.dstKV}</td><td>${p.dstSize}</td><td>${p.srcKV} → ${p.dstKV}</td><td class="n"><span class="pill p-ok">${p.n}</span></td><td>${esc(p.nhom)}</td><td style="white-space:normal;min-width:260px">${esc(p.detailTen)}</td><td style="text-align:center"><input type="checkbox" class="chk-pair" data-items="${payload}" ${allPicked ? 'checked' : ''}></td></tr>`;
           }).join('');
         note = `${scopeLabel} · Tuyến ${kvRouteTxt}: ${P.length.toLocaleString('vi-VN')} cặp shop (${totMay.toLocaleString('vi-VN')} máy).`;
@@ -1513,7 +1531,7 @@ function render() {
         html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>KV nguồn</th><th>Size</th><th class="n">SO nguồn</th><th class="n">Tồn trước→sau</th><th>Shop nhận</th><th>KV nhận</th><th>Size</th><th class="n">SO nhận</th><th class="n">Tồn trước→sau</th><th class="n">Tổng tồn nhận</th><th>Ưu tiên nhận</th><th>Loại</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>' +
           r.slice(0, 3000).map(l => {
             const keyLine = doneKey(l), isChecked = pendingTickSet.has(keyLine);
-            return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td><b>${esc(formatShopLabel(l.src))}</b></td><td>${l.srcKV}</td><td>${l.srcSize}</td><td class="n">${l.srcSoVal === 0 ? '<span class="pill p-b">0</span>' : fmt(l.srcSoVal)}</td><td class="n">${l.srcBefore}→${l.srcAfter}</td><td><b>${esc(formatShopLabel(l.dst))}</b></td><td>${l.dstKV}</td><td>${l.dstSize}</td><td class="n">${l.soVal ? `<span class="pill p-ok">${fmt(l.soVal)}</span>` : '0'}</td><td class="n">${l.dstBefore}→${l.dstAfter}</td><td class="n">${l.shopTotAll}</td><td><span class="pill ${l.soVal > 0 ? 'p-ok' : 'p-w'}">${esc(l.prioTag)}</span></td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
+            return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td><b>${esc(formatShopLabel(l.src))}</b></td><td>${l.srcKV}</td><td>${l.srcSize}</td><td class="n">${l.srcSoVal === 0 ? '<span class="pill p-b">0</span>' : fmt(l.srcSoVal)}</td><td class="n">${l.srcBefore}→${l.srcAfter}</td><td><b>${esc(formatShopLabel(l.dst))}</b></td><td>${l.dstKV}</td><td>${l.dstSize}</td><td class="n">${l.soVal ? `<span class="pill p-ok">${fmt(l.soVal)}</span>` : '0'}</td><td class="n">${l.dstBefore}→${l.dstAfter}</td><td class="n">${l.shopTotAll}</td><td><span class="pill ${l.soVal > 0 ? 'p-ok' : 'p-w'}">${esc(l.prioTag)}</span></td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
           }).join('');
         note = `${scopeLabel} · Tuyến ${kvRouteTxt} · Nguồn (tồn ${opSrcTxt} ${highRes.minVal}) → Nhận (tồn ${opDstTxt} ${highRes.maxVal}) · Kỳ ${highRes.soCol}: ${r.length.toLocaleString('vi-VN')} lượt gợi ý chuyển.`;
       }
@@ -1522,6 +1540,7 @@ function render() {
     const soCol = $('iTurnSoCol').value, tMode = $('iTurnMode').value, tStatus = $('iTurnStatus').value;
     const modelQ = $('iTurnQ').value.trim().toUpperCase(), shopQ = $('iTurnShop').value.trim().toUpperCase();
     const n = $('fNhom').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
+    const hideNhomCol = !!n;
     const badge = c => `<span class="pill ${c.pillCls}">${esc(c.label)}</span>`;
     const cmpBadge = vs => `<span class="pill ${vs === 'Cao hơn HT' ? 'p-ok' : vs === 'Thấp hơn HT' ? 'p-thieu' : 'p-bo'}">${esc(vs)}</span>`;
     const matchStatus = code => tStatus === 'all_inc' ? true : (!tStatus ? code !== 'bo' : code === tStatus);
@@ -1539,19 +1558,19 @@ function render() {
         const r = turnYcdcRes.lines.filter(l => (!n || l.nhom === n) && (!sz || l.srcSize === sz || l.dstSize === sz) && (!ar || l.srcKV === ar || l.dstKV === ar) && (!q || (formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.model + ' ' + l.ten + ' ' + l.imei).toUpperCase().includes(q)));
         if (tMode === 'ycdc_pair') {
           const P = highPairs(r), totMay = P.reduce((a, p) => a + p.n, 0);
-          html = `<tr><th class="n">STT</th><th>Shop nguồn</th><th>KV nguồn</th><th>Size</th><th>Shop nhận</th><th>KV nhận</th><th>Size</th><th>Tuyến</th><th class="n">Tổng số máy</th><th>Nhóm hàng</th><th>Chi tiết mã chuyển</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>` +
-            `<tr class="tot"><td></td><td><b>Tổng (${P.length} cặp shop)</b></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="n"><b>${fmt(totMay)}</b></td><td></td><td></td><td></td></tr>` +
+          html = `<tr><th class="n">STT</th><th>Shop nguồn</th><th>KV nguồn</th><th>Size</th><th>Shop nhận</th><th>KV nhận</th><th>Size</th><th>Tuyến</th><th class="n">Tổng số máy</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Chi tiết mã chuyển</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>` +
+            `<tr class="tot"><td></td><td><b>Tổng (${P.length} cặp shop)</b></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="n"><b>${fmt(totMay)}</b></td>${hideNhomCol ? '' : '<td></td>'}<td></td><td></td></tr>` +
             P.map((p, i) => {
               const keys = p.lines.map(doneKey), allPicked = keys.length > 0 && keys.every(k => pendingTickSet.has(k));
-              const payload = esc(JSON.stringify(p.lines.map(x => ({ dkey: doneKey(x), ten: x.ten, imei: x.imei, src: x.src, dst: x.dst }))));
-              return `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(p.src))}</b></td><td>${p.srcKV}</td><td>${p.srcSize}</td><td><b>${esc(formatShopLabel(p.dst))}</b></td><td>${p.dstKV}</td><td>${p.dstSize}</td><td>${p.srcKV} → ${p.dstKV}</td><td class="n"><span class="pill p-ok">${p.n}</span></td><td>${esc(p.nhom)}</td><td style="white-space:normal;min-width:260px">${esc(p.detailTen)}</td><td style="text-align:center"><input type="checkbox" class="chk-pair" data-items="${payload}" ${allPicked ? 'checked' : ''}></td></tr>`;
+              const payload = esc(JSON.stringify(p.lines.map(x => ({ dkey: doneKey(x), nhom: x.nhom, ten: x.ten, imei: x.imei, src: x.src, dst: x.dst }))));
+              return `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(p.src))}</b></td><td>${p.srcKV}</td><td>${p.srcSize}</td><td><b>${esc(formatShopLabel(p.dst))}</b></td><td>${p.dstKV}</td><td>${p.dstSize}</td><td>${p.srcKV} → ${p.dstKV}</td><td class="n"><span class="pill p-ok">${p.n}</span></td>${hideNhomCol ? '' : `<td>${esc(p.nhom)}</td>`}<td style="white-space:normal;min-width:260px">${esc(p.detailTen)}</td><td style="text-align:center"><input type="checkbox" class="chk-pair" data-items="${payload}" ${allPicked ? 'checked' : ''}></td></tr>`;
             }).join('');
         } else {
           const sysW = tdBase.sysCls.vqtWeeks;
-          html = `<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Model</th><th>Mã chi tiết điều chuyển</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>KV</th><th>Size</th><th>VQT model nguồn</th><th>VQT chung nguồn</th><th class="n">Tồn model (trước→sau)</th><th>Shop nhận</th><th>KV</th><th>Size</th><th class="n">Bán (${turnYcdcRes.soCol})</th><th>VQT model nhận</th><th>VQT model HT</th><th>VQT chung nhận</th><th class="n">Tồn model (trước→sau)</th><th>Lý do ưu tiên</th><th>Loại</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>` +
+          html = `<tr><th class="n">STT</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Model</th><th>Mã chi tiết điều chuyển</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>KV</th><th>Size</th><th>VQT model nguồn</th><th>VQT chung nguồn</th><th class="n">Tồn model (trước→sau)</th><th>Shop nhận</th><th>KV</th><th>Size</th><th class="n">Bán (${turnYcdcRes.soCol})</th><th>VQT model nhận</th><th>VQT model HT</th><th>VQT chung nhận</th><th class="n">Tồn model (trước→sau)</th><th>Lý do ưu tiên</th><th>Loại</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>` +
             r.slice(0, 3000).map(l => {
               const keyLine = doneKey(l), isChecked = pendingTickSet.has(keyLine), modW = l.modSysCls ? l.modSysCls.vqtWeeks : sysW;
-              return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td><b>${esc(l.model)}</b></td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td><b>${esc(formatShopLabel(l.src))}</b></td><td>${l.srcKV}</td><td>${l.srcSize}</td><td>${vqtBadge(l.srcCls, modW ?? sysW)}</td><td>${vqtBadge(l.srcShopCls, sysW)}</td><td class="n">${l.srcModBefore}→${l.srcModAfter}</td><td><b>${esc(formatShopLabel(l.dst))}</b></td><td>${l.dstKV}</td><td>${l.dstSize}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vqtBadge(l.dstCls, modW ?? sysW)}</td><td>${vqtBadge(l.modSysCls, sysW)}</td><td>${vqtBadge(l.dstShopCls, sysW)}</td><td class="n">${l.dstModBefore}→${l.dstModAfter}</td><td><span class="pill ${l.dstCls.code === 'thieu' ? 'p-thieu' : l.dstSo > 0 ? 'p-vqt' : 'p-phu'}">${esc(l.reason)}</span>${l.srcLowWarn ? ` <span class="pill p-drain-warn" title="Shop nguồn bán được (${l.srcSo}) và tồn còn ${l.srcModAfter} máy sau rút">⚠ Rút hụt nguồn (còn ${l.srcModAfter})</span>` : ''}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
+              return `<tr><td class="n">${l.stt}</td>${hideNhomCol ? '' : `<td>${esc(l.nhom)}</td>`}<td><b>${esc(l.model)}</b></td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td><b>${esc(formatShopLabel(l.src))}</b></td><td>${l.srcKV}</td><td>${l.srcSize}</td><td>${vqtBadge(l.srcCls, modW ?? sysW)}</td><td>${vqtBadge(l.srcShopCls, sysW)}</td><td class="n">${l.srcModBefore}→${l.srcModAfter}</td><td><b>${esc(formatShopLabel(l.dst))}</b></td><td>${l.dstKV}</td><td>${l.dstSize}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vqtBadge(l.dstCls, modW ?? sysW)}</td><td>${vqtBadge(l.modSysCls, sysW)}</td><td>${vqtBadge(l.dstShopCls, sysW)}</td><td class="n">${l.dstModBefore}→${l.dstModAfter}</td><td><span class="pill ${l.dstCls.code === 'thieu' ? 'p-thieu' : l.dstSo > 0 ? 'p-vqt' : 'p-phu'}">${esc(l.reason)}</span>${l.srcLowWarn ? ` <span class="pill p-drain-warn" title="Shop nguồn bán được (${l.srcSo}) và tồn còn ${l.srcModAfter} máy sau rút">⚠ Rút hụt nguồn (còn ${l.srcModAfter})</span>` : ''}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
             }).join('');
         }
       }
@@ -1564,17 +1583,17 @@ function render() {
     } else if (tMode === 'model') {
       const r = tdBase.modelSummary.filter(x => (!n || x.nhom === n) && (!modelQ || x.ten.toUpperCase().includes(modelQ)) && (!q || x.ten.toUpperCase().includes(q)) && matchStatus(x.cls.code));
       const totStk = r.reduce((a, x) => a + x.totStock, 0), totSal = r.reduce((a, x) => a + x.totSales, 0), avgCls = classifyVqt(totStk, totSal);
-      html = `<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Model</th><th class="n">Shop có tồn</th><th class="n">Độ phủ (%)</th><th class="n">Tổng tồn HT</th><th class="n">Tổng bán (${soCol})</th><th>VQT model HT (tuần)</th><th>Xếp hạng vs VQT HT (${esc(tdBase.sysCls.label)})</th></tr>` +
-        `<tr class="tot"><td></td><td></td><td><b>Tổng / TB (${r.length} model)</b></td><td></td><td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td></tr>` +
-        r.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td>${esc(x.nhom)}</td><td><b>${esc(x.ten)}</b></td><td class="n">${x.shopCnt}/${x.scopeLen}</td><td class="n">${fmt(x.covPct)}%</td><td class="n">${fmt(x.totStock)}</td><td class="n">${fmt(x.totSales)}</td><td>${vqtBadge(x.cls, tdBase.sysCls.vqtWeeks)}</td><td>${cmpBadge(x.vsSys)}</td></tr>`).join('');
+      html = `<tr><th class="n">STT</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Model</th><th class="n">Shop có tồn</th><th class="n">Độ phủ (%)</th><th class="n">Tổng tồn HT</th><th class="n">Tổng bán (${soCol})</th><th>VQT model HT (tuần)</th><th>Xếp hạng vs VQT HT (${esc(tdBase.sysCls.label)})</th></tr>` +
+        `<tr class="tot"><td></td>${hideNhomCol ? '' : '<td></td>'}<td><b>Tổng / TB (${r.length} model)</b></td><td></td><td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td></tr>` +
+        r.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td>${hideNhomCol ? '' : `<td>${esc(x.nhom)}</td>`}<td><b>${esc(x.ten)}</b></td><td class="n">${x.shopCnt}/${x.scopeLen}</td><td class="n">${fmt(x.covPct)}%</td><td class="n">${fmt(x.totStock)}</td><td class="n">${fmt(x.totSales)}</td><td>${vqtBadge(x.cls, tdBase.sysCls.vqtWeeks)}</td><td>${cmpBadge(x.vsSys)}</td></tr>`).join('');
     } else {
       const needIncludeBo = (tStatus === 'bo' || tStatus === 'all_inc') && !!modelQ;
       const td = needIncludeBo ? turnoverData(soCol, true, n) : tdBase;
       const r = td.detailRows.filter(x => (!n || x.nhom === n) && (!sz || x.size === sz) && (!ar || x.kv === ar) && (!modelQ || x.ten.toUpperCase().includes(modelQ)) && (!shopQ || formatShopLabel(x.shop).toUpperCase().includes(shopQ)) && matchStatus(x.cls.code) && (!q || (formatShopLabel(x.shop) + ' ' + x.ten + ' ' + x.nhom).toUpperCase().includes(q)));
       const totStk = r.reduce((a, x) => a + x.stock, 0), totSal = r.reduce((a, x) => a + x.sales, 0), avgCls = classifyVqt(totStk, totSal);
-      html = `<tr><th class="n">STT</th><th>Shop</th><th>Size</th><th>KV</th><th>Nhóm hàng</th><th>Model</th><th class="n">Tồn model</th><th class="n">Bán (${soCol})</th><th>Xếp loại / VQT tuần</th><th>VQT model HT</th><th class="n">Độ phủ model</th><th>VQT chung shop ${n ? '(' + esc(n) + ')' : ''}</th></tr>` +
-        `<tr class="tot"><td></td><td><b>Tổng (${r.length.toLocaleString('vi-VN')} dòng)</b></td><td></td><td></td><td></td><td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td><td></td><td></td></tr>` +
-        r.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(x.shop))}</b></td><td>${x.size}</td><td>${x.kv}</td><td>${esc(x.nhom)}</td><td><b>${esc(x.ten)}</b></td><td class="n">${fmt(x.stock)}</td><td class="n">${fmt(x.sales)}</td><td>${vqtBadge(x.cls, x.modSysCls ? x.modSysCls.vqtWeeks : tdBase.sysCls.vqtWeeks)}</td><td>${vqtBadge(x.modSysCls, tdBase.sysCls.vqtWeeks)}</td><td class="n">${fmt(x.modCovPct)}%</td><td>${vqtBadge(x.shopCls, tdBase.sysCls.vqtWeeks)}</td></tr>`).join('');
+      html = `<tr><th class="n">STT</th><th>Shop</th><th>Size</th><th>KV</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Model</th><th class="n">Tồn model</th><th class="n">Bán (${soCol})</th><th>Xếp loại / VQT tuần</th><th>VQT model HT</th><th class="n">Độ phủ model</th><th>VQT chung shop ${n ? '(' + esc(n) + ')' : ''}</th></tr>` +
+        `<tr class="tot"><td></td><td><b>Tổng (${r.length.toLocaleString('vi-VN')} dòng)</b></td><td></td><td></td>${hideNhomCol ? '' : '<td></td>'}<td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td><td></td><td></td></tr>` +
+        r.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(x.shop))}</b></td><td>${x.size}</td><td>${x.kv}</td>${hideNhomCol ? '' : `<td>${esc(x.nhom)}</td>`}<td><b>${esc(x.ten)}</b></td><td class="n">${fmt(x.stock)}</td><td class="n">${fmt(x.sales)}</td><td>${vqtBadge(x.cls, x.modSysCls ? x.modSysCls.vqtWeeks : tdBase.sysCls.vqtWeeks)}</td><td>${vqtBadge(x.modSysCls, tdBase.sysCls.vqtWeeks)}</td><td class="n">${fmt(x.modCovPct)}%</td><td>${vqtBadge(x.shopCls, tdBase.sysCls.vqtWeeks)}</td></tr>`).join('');
     }
   } else if (tab === 'tk') {
     const n = $('fNhom').value, q = $('fQ').value.trim().toUpperCase();
@@ -1593,15 +1612,17 @@ function render() {
       fl.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(x.shop))}</b></td><td><span class="pill p-w">${x.size}</span></td><td>${x.kv}</td><td>${esc(x.nhom)}</td><td><b>${esc(x.gName)}</b></td><td class="n"><span class="pill p-b">${x.totQty}</span></td><td class="n">${x.shortDaysQty}</td><td class="n"><span class="pill p-thieu">${x.minNt} ngày</span></td><td>${esc(x.imeisText)}</td><td style="white-space:normal;min-width:240px">${esc(x.skuText)}</td></tr>`).join('');
     note = `Phát hiện ${fl.length.toLocaleString('vi-VN')} trường hợp shop nhỏ/Tỉnh tồn ≥ ${qMin} máy nhưng có ngày tồn cục bộ < ${dLim} ngày.`;
   } else if (tab === 'ton') {
-    const {nhoms, shops} = tonData(), mode = $('fMode').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
-    const cols = $('fNhom').value ? [$('fNhom').value] : nhoms;
+    const selNhom = $('fNhom').value;
+    const {nhoms, shops} = tonData(selNhom), mode = $('fMode').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
+    const cols = selNhom ? [] : nhoms;
     const r = shops.filter(s => (!sz || s.size === sz) && (!ar || s.kv === ar) && (!q || formatShopLabel(s.shop).toUpperCase().includes(q)));
     const val = x => mode === 'before' ? x.b : mode === 'delta' ? x.a - x.b : x.a;
     const cls = x => mode === 'delta' ? (x.a - x.b > 0 ? 'p-ok' : x.a - x.b < 0 ? 'p-w' : '') : (x.status === 'Đạt' ? 'p-ok' : x.status === 'Thiếu' ? 'p-w' : x.status === 'Dư' ? 'p-b' : '');
     const sumRow = cols.map(nh => r.reduce((a, s) => a + val(s.c[nh]), 0));
-    html = `<tr><th>Shop</th><th>Size</th><th>KV</th><th class="n">Tổng tồn (trước chuyển)</th><th class="n">Tổng sau ĐC</th><th class="n">Đi đường</th><th class="n">Chuyển đi</th><th class="n">Nhận về</th>${cols.map(n => `<th class="n">${esc(n.replace(' CŨ', ''))}</th>`).join('')}</tr>` +
-      `<tr class="tot"><td><b>Tổng ${r.length} shop</b></td><td></td><td></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.tb, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.ta, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.dd, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.out, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.inn, 0))}</b></td>${sumRow.map(v => `<td class="n"><b>${fmt(v)}</b></td>`).join('')}</tr>` +
-      r.map(s => `<tr><td>${esc(formatShopLabel(s.shop))}</td><td>${s.size}</td><td>${s.kv}</td><td class="n">${s.tb}</td><td class="n">${s.ta}</td><td class="n">${s.dd || ''}</td><td class="n">${s.out || ''}</td><td class="n">${s.inn || ''}</td>${cols.map(nh => { const x = s.c[nh], v = val(x); return `<td class="n" title="Mức chuẩn ${fmt(x.target)} · trước ${x.b} · sau ${x.a} · đi đường ${x.dd}${x.status ? ' · ' + x.status : ''}">${v || v === 0 && mode !== 'delta' ? `<span class="pill ${cls(x)}">${mode === 'delta' && v > 0 ? '+' : ''}${v}</span>` : ''}</td>`; }).join('')}</tr>`).join('');
+    html = `<tr><th>Shop</th><th>Size</th><th>KV</th><th class="n">Tồn sẵn</th><th class="n">Đi đường</th><th class="n">Tổng tồn (trước chuyển)</th><th class="n">Tổng sau ĐC</th><th class="n">Chuyển đi</th><th class="n">Nhận về</th>${cols.map(n => `<th class="n">${esc(n.replace(' CŨ', ''))}</th>`).join('')}</tr>` +
+      `<tr class="tot"><td><b>Tổng ${r.length} shop</b></td><td></td><td></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.ready, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.dd, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.tb, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.ta, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.out, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.inn, 0))}</b></td>${sumRow.map(v => `<td class="n"><b>${fmt(v)}</b></td>`).join('')}</tr>` +
+      r.map(s => `<tr><td>${esc(formatShopLabel(s.shop))}</td><td>${s.size}</td><td>${s.kv}</td><td class="n">${s.ready}</td><td class="n">${s.dd || ''}</td><td class="n"><b>${s.tb}</b></td><td class="n">${s.ta}</td><td class="n">${s.out || 0}</td><td class="n">${s.inn || 0}</td>${cols.map(nh => { const x = s.c[nh], v = val(x); return `<td class="n" title="Mức chuẩn ${fmt(x.target)} · sẵn ${x.ready} · đi đường ${x.dd} · trước ${x.b} · sau ${x.a}${x.status ? ' · ' + x.status : ''}">${v || v === 0 && mode !== 'delta' ? `<span class="pill ${cls(x)}">${mode === 'delta' && v > 0 ? '+' : ''}${v}</span>` : ''}</td>`; }).join('')}</tr>`).join('');
+    note = (selNhom ? `Đang lọc nhóm ${selNhom} — tách riêng Tồn sẵn | Đi đường | Tổng tồn (trước chuyển). ` : 'Đang xem toàn bộ nhóm hàng (không gồm kho mượn). ') + `Chuyển đi / Nhận về chỉ đếm các dòng đã tick và bấm Hoàn thành ở mọi tab (${doneSet.size} phiếu hôm nay).`;
   } else {
     const bm = {}; result.before.forEach(x => bm[x.nhom + '|' + x.shop] = x);
     const r = filtered(result.after, {kv: () => '', txt: x => formatShopLabel(x.shop)}).sort((a, b) => b.n - a.n || a.shop.localeCompare(b.shop));
@@ -1682,14 +1703,14 @@ function applyPairCheckbox(cb, checked) {
   let items = [];
   try { items = JSON.parse(cb.dataset.items || '[]'); } catch (e) {}
   for (const it of items) {
-    if (checked) { pendingTickSet.add(it.dkey); pendingTickMeta.set(it.dkey, { ten: it.ten, imei: it.imei, src: it.src, dst: it.dst }); }
+    if (checked) { pendingTickSet.add(it.dkey); pendingTickMeta.set(it.dkey, { nhom: it.nhom || '', ten: it.ten, imei: it.imei, src: it.src, dst: it.dst }); }
     else { pendingTickSet.delete(it.dkey); pendingTickMeta.delete(it.dkey); }
   }
 }
 $('tbl').addEventListener('change', e => {
   const allBox = e.target.closest('#chkAllRows');
   if (allBox) {
-    $('tbl').querySelectorAll('input.chk-pick').forEach(cb => { cb.checked = allBox.checked; const dk = cb.dataset.dkey; if (allBox.checked) { pendingTickSet.add(dk); pendingTickMeta.set(dk, { ten: cb.dataset.ten, imei: cb.dataset.imei, src: cb.dataset.src, dst: cb.dataset.dst }); } else { pendingTickSet.delete(dk); pendingTickMeta.delete(dk); } });
+    $('tbl').querySelectorAll('input.chk-pick').forEach(cb => { cb.checked = allBox.checked; const dk = cb.dataset.dkey; if (allBox.checked) { pendingTickSet.add(dk); pendingTickMeta.set(dk, { nhom: cb.dataset.nhom || '', ten: cb.dataset.ten, imei: cb.dataset.imei, src: cb.dataset.src, dst: cb.dataset.dst }); } else { pendingTickSet.delete(dk); pendingTickMeta.delete(dk); } });
     $('tbl').querySelectorAll('input.chk-pair').forEach(cb => { cb.checked = allBox.checked; applyPairCheckbox(cb, allBox.checked); });
     updateDoneBarUI(); return;
   }
@@ -1698,7 +1719,7 @@ $('tbl').addEventListener('change', e => {
   const chk = e.target.closest('input.chk-pick');
   if (!chk) return;
   const dk = chk.dataset.dkey;
-  if (chk.checked) { pendingTickSet.add(dk); pendingTickMeta.set(dk, { ten: chk.dataset.ten, imei: chk.dataset.imei, src: chk.dataset.src, dst: chk.dataset.dst }); }
+  if (chk.checked) { pendingTickSet.add(dk); pendingTickMeta.set(dk, { nhom: chk.dataset.nhom || '', ten: chk.dataset.ten, imei: chk.dataset.imei, src: chk.dataset.src, dst: chk.dataset.dst }); }
   else { pendingTickSet.delete(dk); pendingTickMeta.delete(dk); }
   updateDoneBarUI();
 });
@@ -1757,7 +1778,7 @@ $('bConfirmDone').onclick = () => {
   for (const dk of pendingTickSet) {
     if (!doneTickets.some(x => x.date === today && x.dkey === dk)) {
       const meta = pendingTickMeta.get(dk) || {};
-      doneTickets.push({ date: today, dkey: dk, ten: meta.ten || '', imei: meta.imei || '', src: meta.src || '', dst: meta.dst || '', at: Date.now() });
+      doneTickets.push({ date: today, dkey: dk, nhom: meta.nhom || '', ten: meta.ten || '', imei: meta.imei || '', src: meta.src || '', dst: meta.dst || '', at: Date.now() });
       added++;
     }
   }
@@ -1967,8 +1988,8 @@ function sheets() {
   const N = nhomSum().map(s => ({'Nhóm hàng': s.nhom, 'Tổng tồn': s.tot, 'Lượt ĐC': s.n, 'Phủ mới': s.moi, 'Về HCM': s.hcm, 'Số tên hàng': s.ten, 'TB/shop A': s.av[0] && +s.av[0].toFixed(1), 'TB/shop B': s.av[1] && +s.av[1].toFixed(1), 'TB/shop C': s.av[2] && +s.av[2].toFixed(1), 'TB/shop D': s.av[3] && +s.av[3].toFixed(1), 'Thứ tự size sau ĐC': s.ok ? 'Đúng' : 'Sai'}));
   const bm = {}; result.before.forEach(x => bm[x.nhom + '|' + x.shop] = x);
   const B = result.after.map(x => ({'Nhóm hàng': x.nhom, 'Shop': formatShopLabel(x.shop), 'Size': x.size, 'KV': x.kv, 'Mức chuẩn': +x.target.toFixed(1), 'Tồn trước': bm[x.nhom + '|' + x.shop] ? bm[x.nhom + '|' + x.shop].n : 0, 'Tồn sau': x.n, 'Lệch sau (%)': x.dev == null ? '' : +(x.dev * 100).toFixed(1), 'Trạng thái': x.status}));
-  const td = tonData();
-  const T = td.shops.map(s => { const o = {'Shop': formatShopLabel(s.shop), 'Size': s.size, 'KV': s.kv, 'Tổng tồn (trước chuyển)': s.tb, 'Tổng sau ĐC': s.ta, 'Đi đường': s.dd, 'Chuyển đi': s.out, 'Nhận về': s.inn}; td.nhoms.forEach(nh => { const x = s.c[nh]; o[nh + ' - tồn'] = x.b; o[nh + ' - chuẩn'] = +x.target.toFixed(1); o[nh + ' - sau ĐC'] = x.a; }); return o; });
+  const td = tonData($('fNhom') && $('fNhom').value);
+  const T = td.shops.map(s => { const o = {'Shop': formatShopLabel(s.shop), 'Size': s.size, 'KV': s.kv, 'Tồn sẵn': s.ready, 'Đi đường': s.dd, 'Tổng tồn (trước chuyển)': s.tb, 'Tổng sau ĐC': s.ta, 'Chuyển đi': s.out, 'Nhận về': s.inn}; if (!td.selNhom) td.nhoms.forEach(nh => { const x = s.c[nh]; o[nh + ' - tồn'] = x.b; o[nh + ' - chuẩn'] = +x.target.toFixed(1); o[nh + ' - sau ĐC'] = x.a; }); return o; });
   const S = shopRes && !shopRes.error && shopRes.rows ? shopRes.rows.map(x => ({'Shop nhận': formatShopLabel(shopRes.shop), 'Nhóm hàng': x.nhom, 'Tên hàng chưa có': x.ten, 'Trạng thái': x.status, 'Tồn nhóm shop': x.nhomCur, 'Mức chuẩn nhóm': +x.nhomTarget.toFixed(1), 'Shop nguồn': x.src ? formatShopLabel(x.src) : '', 'Tồn nguồn': x.srcStock, 'IMEI gợi ý': x.imei, 'Tồn cục bộ': x.ngayTon, 'Tổng máy model': x.modelTot, 'Số shop đang có': x.holders, 'Trong YCĐC tổng': x.inPlan ? 'Có' : ''})) : null;
   const M = modelRes ? modelRes.rows.map(x => ({'Dòng': x.line + 1, 'Tên máy': x.ten, 'Nhóm hàng': x.nhom, 'Shop nhận đề xuất': x.dst ? formatShopLabel(x.dst) : x.status, 'Size': x.dstSize, 'KV': x.dstKV, 'Tồn tên hàng tại shop': x.dstBefore, 'Tồn nhóm shop': x.nhomCur, 'Mức chuẩn nhóm': x.nhomTarget == null ? '' : +x.nhomTarget.toFixed(1)})) : null;
   const H = highRes ? highRes.lines.map(l => ({'STT': l.stt, 'Nhóm hàng': l.nhom, 'Tên hàng': l.ten, 'IMEI': l.imei, 'Tồn cục bộ': l.ngayTon, 'Shop nguồn': formatShopLabel(l.src), 'KV nguồn': l.srcKV, 'Size nguồn': l.srcSize, 'SO nguồn': l.srcSoVal, 'Tồn nguồn trước': l.srcBefore, 'Tồn nguồn sau': l.srcAfter, 'Shop nhận': formatShopLabel(l.dst), 'KV nhận': l.dstKV, 'Size nhận': l.dstSize, 'SO nhận': l.soVal, 'Tồn nhận trước': l.dstBefore, 'Tồn nhận sau': l.dstAfter, 'Tổng tồn shop nhận': l.shopTotAll, 'Ưu tiên nhận': l.prioTag, 'Loại': l.loai})) : null;
@@ -1991,7 +2012,7 @@ $('bDl').onclick = async () => {
   if (s.HP) add(s.HP, 'GOM_CHUYEN_MODEL', [6, 16, 8, 6, 16, 8, 6, 14, 14, 18, 55]);
   if (s.VQ) add(s.VQ, 'VONG_QUAY_TON', [6, 16, 6, 6, 16, 50, 10, 12, 16, 14, 18, 16]);
   if (s.VQ_YCDC) add(s.VQ_YCDC, 'YCDC_VONG_QUAY', [6, 14, 24, 48, 18, 9, 16, 8, 6, 12, 12, 10, 10, 16, 8, 6, 10, 12, 12, 10, 10, 26, 10]);
-  add(s.T, 'TON_SHOP_NHOM', [16, 6, 6, 10, 10, 9, 9, 9, ...Array(48).fill(12)]);
+  add(s.T, 'TON_SHOP_NHOM', [16, 6, 6, 10, 10, 10, 10, 9, 9, ...Array(48).fill(12)]);
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const data = new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx'}));
   try { await dl.save({filename: `YCDC_SIZE_SHOP_${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}.xlsx`, data}); }
