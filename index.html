@@ -11,7 +11,6 @@
 <style>
 :root{--bg:#f4f7fb;--card:#ffffff;--ink:#0f172a;--mut:#475569;--line:#cbd5e1;--acc:#0284c7;--acc2:#e0f2fe;--warn:#b45309;--warn2:#fef3c7;--bad:#be123c;--bad2:#ffe4e6}
 html[data-theme="dark"]{--bg:#161614;--card:#1f1f1d;--ink:#ecebe6;--mut:#a09f98;--line:#33322e;--acc:#4cc2a8;--acc2:#1d3430;--warn:#e89a5e;--warn2:#3a2a1e;--bad:#e27777;--bad2:#3a2222}
-html[data-theme="light"]{--bg:#f4f7fb;--card:#ffffff;--ink:#0f172a;--mut:#475569;--line:#cbd5e1;--acc:#0284c7;--acc2:#e0f2fe;--warn:#b45309;--warn2:#fef3c7;--bad:#be123c;--bad2:#ffe4e6}
 .theme-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:15px;cursor:pointer;align-self:center;min-width:44px;height:44px}
 .theme-btn:hover{border-color:var(--acc);background:var(--acc2)}
 .combo-wrap{position:relative;display:inline-flex;align-items:center}
@@ -24,6 +23,11 @@ html[data-theme="light"]{--bg:#f4f7fb;--card:#ffffff;--ink:#0f172a;--mut:#475569
 .combo-item:hover,.combo-item.active{background:var(--acc2);color:var(--acc);font-weight:600}
 .th-resizer{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize;user-select:none;background:transparent}
 .th-resizer:hover,.th-resizing{background:var(--acc)}
+.tr-resizer{position:absolute;left:0;right:0;bottom:-2px;height:5px;cursor:row-resize;user-select:none;background:transparent;z-index:5}
+.tr-resizer:hover,.tr-resizing{background:var(--acc)}
+body.is-row-resizing{cursor:row-resize!important;user-select:none!important}
+td.has-row-resizer{position:relative}
+tr.row-tall td{white-space:normal;word-break:break-word;vertical-align:top}
 th.freeze-col{position:sticky;z-index:3;background:var(--card);box-shadow:1px 0 0 var(--line)}
 td.freeze-col{position:sticky;z-index:2;background:var(--card);box-shadow:1px 0 0 var(--line)}
 tr.tot td.freeze-col{background:var(--acc2)}
@@ -237,7 +241,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   <div class="tw-bar" id="twBar" hidden>
     <button type="button" class="mini sec" id="bTblResetSize">Mặc định</button>
     <button type="button" class="mini sec" id="bToggleWrap" title="Bật/tắt xuống dòng khi cột hẹp">Xuống dòng: Tắt</button>
-    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Nháy đúp biên cột để tự vừa khít chữ.</span>
+    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (cột đầu tiên) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
   </div>
   <div class="tw" id="twBox"><table id="tbl"></table></div>
   <div id="barDone" class="row" style="margin-top:10px;align-items:center;justify-content:space-between" hidden>
@@ -801,7 +805,7 @@ const DEFAULT_SIZES = {"BD 156DT747":"C","BD 183PL":"B","BD 427DLBD":"A","BD 100
 const DEFAULT_SHOP_PEOPLE = {"BDU 156DT747":["Đặng Hồ Thiên Ân"],"BDU 183PL":["Đặng Hồ Thiên Ân"],"BDU 427DLBD":["Đặng Hồ Thiên Ân"],"BDU 100NVT":["Đặng Hồ Thiên Ân"],"BDU 63HHMH":["Phạm Tấn Phong"],"BDU 253NAN":["Phạm Tấn Phong"],"HCM 2LHP":["Phạm Tấn Phong"],"HCM 488N5":["Phạm Tấn Phong"],"DON 57PVT":["Phạm Tấn Phong"],"DON F1DK":["Bùi Hải Đường"],"DON 7BVH":["Bùi Hải Đường"],"DON 58BMTT":["Bùi Hải Đường"],"DON 175HV":["Lỷ A Sáng"],"DON 237LTT":["Lỷ A Sáng"],"DON 307LD":["Lỷ A Sáng"],"BRI 31NHT":["Phạm Thị Hàm Mi"],"BRI 491BMTT":["Phạm Thị Hàm Mi"],"BRI 165LHP":["Phạm Thị Hàm Mi"],"HCM 839DL":["Phạm Thị Hàm Mi"],"BDI 669THD":["Lưu Quốc Khoa"],"QNG 289QT":["Lưu Quốc Khoa"],"DLA 105THD":["Lưu Quốc Khoa"],"KHO 3TN":["Trương Hải Đăng"],"NTH 339TN":["Trương Hải Đăng"],"KHO 1HC":["Trương Hải Đăng"],"BTH 165THD":["Trương Hải Đăng"],"HCM 377DBP":["Bùi Văn Định"],"HCM 536XVNT":["Bùi Văn Định"],"HCM 139TN":["Bùi Văn Định"],"HCM 190NTD":["Bùi Văn Định"],"HCM 55BTQK":["Lê Đức Thịnh"],"HCM 220TQK":["Lê Đức Thịnh"],"HCM 248NTT":["Cao Hoàng Thịnh"],"HCM 435NTT":["Cao Hoàng Thịnh"],"HCM 571HTP":["Cao Hoàng Thịnh"],"HCM 1716HTP":["Cao Hoàng Thịnh"],"DLA 116PBC":["Đỗ Xuân Long"],"GLA 21QT":["Đỗ Xuân Long"],"DLA 429LD":["Đỗ Xuân Long"],"LDO 04NVC":["Huỳnh Đắc Ly"],"LDO 279BTX":["Huỳnh Đắc Ly"],"LDO 739TP":["Huỳnh Đắc Ly"],"LDO 81TN":["Huỳnh Đắc Ly"],"BPH 968PRD":["Huỳnh Đắc Ly"],"HCM 632AKVC":["Võ Thị Hiền Trang"],"HCM 943KVC":["Võ Thị Hiền Trang"],"HCM 18VVN":["Võ Thị Hiền Trang"],"HCM 71TNV":["Võ Thị Hiền Trang"],"HCM 59QT":["Lại Vũ Lâm"],"HCM 525AQT":["Lại Vũ Lâm"],"HCM 272NO":["Lại Vũ Lâm"],"HCM 567LQD":["Lại Vũ Lâm"],"HCM 125LVV":["Ngô Thanh Giám"],"HCM 241LVV":["Ngô Thanh Giám"],"HCM 241DXH":["Ngô Thanh Giám"],"HCM C3PH":["Dương Tiến Minh"],"HCM 579DBT":["Dương Tiến Minh"],"HCM 296BTH":["Dương Tiến Minh"],"HCM 347NTP":["Dương Tiến Minh"],"HCM 17PVH":["Nguyễn Nhựt Phong"],"HCM 1ANAT":["Nguyễn Nhựt Phong"],"HCM 93/8CNAT":["Nguyễn Nhựt Phong"],"HCM 4/39QT":["Nguyễn Nhựt Phong"],"HCM 177KH":["Ừng Phú Hưng"],"HCM 134NTH":["Ừng Phú Hưng"],"HCM 157NTMK":["Ừng Phú Hưng"],"HCM 785THD":["Ừng Phú Hưng"],"HCM 386HL2":["Hoàng Võ Cung Giáng Mi"],"HCM 472LTT":["Hoàng Võ Cung Giáng Mi"],"HCM 449TKTQ":["Hoàng Võ Cung Giáng Mi"],"HCM 1075BHG":["Mai Ngọc Trường"],"HCM 460HG":["Mai Ngọc Trường"],"HCM 888TL10":["Mai Ngọc Trường"],"HCM 457LDH":["Mai Ngọc Trường"],"HCM 190BHVT":["Lâm Minh Triết"],"HCM 359CH":["Lâm Minh Triết"],"HCM 672AC":["Lâm Minh Triết"],"HCM 956AC":["Lâm Minh Triết"],"HCM 114PDL":["Lâm Minh Triết"],"HCM 193TL8":["Lê Phi Hậu"],"HCM 58TL8":["Lê Phi Hậu"],"HCM 127NTT":["Nguyễn Ngọc Trung Sơn"],"HCM 161NS":["Nguyễn Ngọc Trung Sơn"],"HCM 20TL":["Nguyễn Ngọc Trung Sơn"],"BTR 15DK":["Nguyễn Phi Long"],"VLO 300ADHM":["Nguyễn Phi Long"],"VLO 56DPTB":["Nguyễn Phi Long"],"TVI 24DBP":["Nguyễn Phi Long"],"VLO 4LTT":["Nguyễn Phi Long"],"TGI 472AB":["Nguyễn Phi Long"],"AGI 912THD":["Lê Văn Vũ Linh"],"AGI 1393THD":["Lê Văn Vũ Linh"],"AGI 272LL":["Lê Văn Vũ Linh"],"DTH 81NH":["Lê Văn Vũ Linh"],"DTH 103HV":["Lê Văn Vũ Linh"],"LAN 122HV":["Huỳnh Tấn Tài"],"LAN 82NHT":["Huỳnh Tấn Tài"],"TNI 76BT2":["Huỳnh Tấn Tài"],"TNI 214QL22":["Huỳnh Tấn Tài"],"TNI 855CMT8":["Huỳnh Tấn Tài"],"KGI 35HV":["Lê Trạc Đồng"],"AGI 405NTT":["Lê Trạc Đồng"],"KGI 117NTT":["Lê Trạc Đồng"],"CMA 34THD":["Lê Trạc Đồng"],"BLI 289TP":["Lê Trạc Đồng"],"CTH 133CMTT":["Đoàn Mỹ Duyên"],"CTH 272BMTT":["Đoàn Mỹ Duyên"],"CTH 141NVC":["Đoàn Mỹ Duyên"],"CTH 78NCT":["Đoàn Mỹ Duyên"],"STR 91HV":["Đoàn Mỹ Duyên"]};
 let shopPeople = DEFAULT_SHOP_PEOPLE;
 const allPeople = [...new Set(Object.values(shopPeople).flat())].sort((a,b)=>a.localeCompare(b,"vi"));
-function shortPersonName(name) { const p=String(name||"").trim().split(/\\s+/); return p.slice(-2).join(" "); }
+function shortPersonName(name) { const p=String(name||"").trim().split(/\s+/); return p.slice(-2).join(" "); }
 function shopHasPerson(shop, person) { if (!person) return true; const q=String(person).trim().toLocaleLowerCase('vi'); return (shopPeople[shop] || []).some(p => String(p).trim().toLocaleLowerCase('vi') === q || shortPersonName(p).toLocaleLowerCase('vi') === q); }
 let sizes = DEFAULT_SIZES, rows = null, soRows = null, soSalesMap = null, doneTickets = [], result = null, tab = 'list', lastCfg = null, shopRes = null, modelRes = null, highRes = null, turnYcdcRes = null;
 let db = null, user = null, me = null, canWrite = true, tickets = [], modelTens = null, modelUnmatched = [], dsMeta = null, loadedVer = null, names = {}, ticketUnsub = null, today = '';
@@ -1906,7 +1910,7 @@ function render() {
       r.slice(0, 3000).map(x => { const b = bm[x.nhom + '|' + x.shop]; return `<tr><td>${esc(x.nhom)}</td><td>${esc(x.shop)}</td><td>${x.size}</td><td>${x.kv}</td><td class="n">${fmt(x.target)}</td><td class="n">${b ? b.n : 0}</td><td class="n">${x.n}</td><td class="n">${pct(x.dev)}</td><td><span class="pill ${cls(x.status)}">${x.status}</span></td></tr>`; }).join('');
     note = 'Mức chuẩn = tổng tồn nhóm × hệ số size ÷ tổng hệ số. Nhóm hàng ít máy (vài chục máy cho 109 shop) sẽ luôn lệch lớn — nên xem các nhóm lớn.';
   }
-  T.innerHTML = html; $('tnote').textContent = note; applySort(); applyCustomColWidths(); if (typeof updateDoneBarUI === 'function') updateDoneBarUI();
+  T.innerHTML = html; $('tnote').textContent = note; applySort(); applyCustomColWidths(); applyRowHeights(); if (typeof updateDoneBarUI === 'function') updateDoneBarUI();
 }
 
 // ---- đề xuất theo shop / theo model ----
@@ -2633,6 +2637,77 @@ $('bAnomRun').onclick = () => { if (result) { tab = 'anom'; document.querySelect
 })();
 
 const customColWidths = {};
+const customRowHeights = {};
+function rowKeyOf(tr, rIdx) {
+  const c0 = tr.cells[0] ? tr.cells[0].textContent.replace(/[▲▼]/g, '').trim() : '';
+  const c1 = tr.cells[1] ? tr.cells[1].textContent.trim() : '';
+  return tab + '|' + (tr.classList.contains('tot') ? 'TOT' : (c0 || c1 || rIdx));
+}
+(function wireExcelRowResize() {
+  let rowDrag = null;
+  document.addEventListener('mousedown', e => {
+    const handle = e.target.closest('.tr-resizer');
+    if (!handle) return;
+    const td = handle.parentElement;
+    const tr = td.parentElement;
+    const rIdx = [...tr.parentElement.children].indexOf(tr);
+    rowDrag = { tr, rKey: rowKeyOf(tr, rIdx), handle, startY: e.clientY, startH: tr.getBoundingClientRect().height };
+    handle.classList.add('tr-resizing');
+    document.body.classList.add('is-row-resizing');
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  document.addEventListener('dblclick', e => {
+    const handle = e.target.closest('.tr-resizer');
+    if (!handle) return;
+    const tr = handle.parentElement.parentElement;
+    const rIdx = [...tr.parentElement.children].indexOf(tr);
+    delete customRowHeights[rowKeyOf(tr, rIdx)];
+    tr.style.height = '';
+    tr.classList.remove('row-tall');
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!rowDrag) return;
+    const nextH = Math.max(24, Math.round(rowDrag.startH + (e.clientY - rowDrag.startY)));
+    customRowHeights[rowDrag.rKey] = nextH;
+    rowDrag.tr.style.height = nextH + 'px';
+    rowDrag.tr.classList.toggle('row-tall', nextH > 44);
+  });
+  document.addEventListener('mouseup', () => {
+    if (!rowDrag) return;
+    rowDrag.handle.classList.remove('tr-resizing');
+    document.body.classList.remove('is-row-resizing');
+    rowDrag = null;
+  });
+})();
+function applyRowHeights() {
+  const T = $('tbl');
+  if (!T || !T.rows.length) return;
+  for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
+    const row = T.rows[rIdx];
+    const h = customRowHeights[rowKeyOf(row, rIdx)];
+    if (h) {
+      row.style.height = h + 'px';
+      row.classList.toggle('row-tall', h > 44);
+    } else {
+      row.style.height = '';
+      row.classList.remove('row-tall');
+    }
+    const firstTd = row.cells[0];
+    if (firstTd) {
+      firstTd.classList.add('has-row-resizer');
+      if (!firstTd.querySelector('.tr-resizer')) {
+        const rz = document.createElement('span');
+        rz.className = 'tr-resizer';
+        rz.title = 'Kéo biên dưới để chỉnh chiều cao dòng · Nháy đúp để về mặc định';
+        firstTd.appendChild(rz);
+      }
+    }
+  }
+}
+
 function autoFitColumn(colIdx) {
   const T = $('tbl');
   if (!T || !T.rows.length) return;
@@ -2770,7 +2845,11 @@ function applyCustomColWidths() {
     Object.keys(customColWidths).forEach(k => {
       if (k.startsWith(tab + '|')) delete customColWidths[k];
     });
+    Object.keys(customRowHeights).forEach(k => {
+      if (k.startsWith(tab + '|')) delete customRowHeights[k];
+    });
     applyCustomColWidths();
+    applyRowHeights();
   };
 })();
 
@@ -2879,6 +2958,7 @@ function applyCustomColWidths() {
     const isWrap = tbl.classList.toggle('wrap-cells');
     btn.textContent = isWrap ? 'Xuống dòng: Bật' : 'Xuống dòng: Tắt';
     applyCustomColWidths();
+    applyRowHeights();
   };
 })();
 
