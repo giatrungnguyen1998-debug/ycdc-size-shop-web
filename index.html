@@ -67,10 +67,18 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 .turn-scope-tabs button{white-space:nowrap;padding:6px 8px;font-size:11px}
 .turn-scope-tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 #turnPersonSrcWrap[hidden],#turnPersonDstWrap[hidden],#turnShopSrcWrap[hidden],#turnShopDstWrap[hidden],#bSwapTurnShop[hidden]{display:none!important}
-.low-shop-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:130px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.low-shop-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid var(--line);border-radius:99px;font-size:12px;background:var(--bg);cursor:pointer;user-select:none}
-.low-shop-chip input{margin:0;cursor:pointer}
-.low-shop-chip.sel{border-color:var(--acc);background:var(--acc2);color:var(--acc);font-weight:600}
+.low-picker-wrap{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.low-picker-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;background:var(--bg);border-bottom:1px solid var(--line);font-size:12px;color:var(--mut);flex-wrap:wrap}
+.low-picker-bar strong{color:var(--ink)}
+.low-picker-scroll{max-height:220px;overflow-y:auto}
+.low-picker-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.low-picker-tbl th{position:sticky;top:0;background:var(--card);padding:6px 8px;border-bottom:1px solid var(--line);font-weight:600;z-index:2;text-align:center}
+.low-picker-tbl th.l,.low-picker-tbl td.l{text-align:left}
+.low-picker-tbl td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}
+.low-picker-tbl tr.sel td{background:var(--acc2)}
+.low-picker-tbl tr{cursor:pointer}
+.low-picker-tbl tr:hover td{background:var(--acc2)}
+.low-picker-tbl input[type=checkbox]{cursor:pointer;accent-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -225,8 +233,8 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
       <button type="button" id="bLowPickAll" class="mini sec">Chọn tất cả shop</button>
       <button type="button" id="bLowClearAll" class="mini ghost">Bỏ chọn</button>
     </div>
-    <p class="note" style="margin:8px 0 0">Bước 1: Chọn <b>Nhóm hàng</b> bên dưới và nhập <b>Mốc tổng tồn &le; SL</b> (tính cả <i>đi đường</i>, loại kho mượn/KM). Bước 2: Tick chọn các shop muốn bổ sung → bấm <b>Tạo gợi ý bổ sung</b> để kéo máy từ shop tồn nhiều → shop đã tick theo <b>cụm Model</b>.</p>
-    <div id="lowShopChips" class="low-shop-grid"></div>
+    <p class="note" style="margin:8px 0 0">Bước 1: Chọn <b>Nhóm hàng</b> bên dưới và nhập <b>Mốc tổng tồn &le; SL</b> (tính cả <i>đi đường</i>, loại kho mượn/KM). Bước 2: Tick chọn các shop muốn bổ sung ở bảng compact → bấm <b>Tạo gợi ý bổ sung</b> để kéo máy từ shop tồn nhiều → shop đã tick theo <b>cụm Model</b>.</p>
+    <div id="lowShopChips" class="low-picker-wrap"></div>
   </div>
   <div id="pAnom" class="panel" hidden>
     <div class="row">
@@ -1044,7 +1052,7 @@ function renderKpis() {
     [L.filter(l => l.dstKV === 'HCM').length, 'Lượt về shop HCM'],
     [pct(cnt(b) / b.length) + ' → ' + pct(cnt(a) / a.length), 'Cặp shop×nhóm đạt ±' + Math.round(result.cfg.tol * 100) + '%'],
     [result.inTransit.toLocaleString('vi-VN'), 'Máy đi đường (tính tồn, không chuyển)'],
-    [tickets.filter(x => x.date === today).length, 'Phiếu đã đóng hôm nay'],
+    [doneSet.size.toLocaleString('vi-VN'), 'Phiếu đã đóng hôm nay'],
   ];
   $('kpis').innerHTML = k.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
 }
@@ -1487,13 +1495,35 @@ function renderLowShopChips() {
   const wrap = $('lowShopChips'); if (!wrap) return;
   const list = getLowStockShops();
   if (!list.length) {
-    wrap.innerHTML = '<span class="note">Không có shop nào tồn tổng ≤ mốc đã chọn.</span>';
+    wrap.innerHTML = '<div style="padding:10px 12px" class="note">Không có shop nào tồn tổng ≤ mốc đã chọn.</div>';
     return;
   }
-  wrap.innerHTML = list.map(s => {
-    const sel = lowPickedShops.has(s.shop);
-    return `<label class="low-shop-chip${sel ? ' sel' : ''}"><input type="checkbox" class="low-shop-cb" data-shop="${esc(s.shop)}" ${sel ? 'checked' : ''}><span>${esc(formatShopLabel(s.shop))}</span><b>(${s.tb}${s.dd ? ` · ĐĐ:${s.dd}` : ''})</b></label>`;
-  }).join('');
+  const allPicked = list.length > 0 && list.every(s => lowPickedShops.has(s.shop));
+  wrap.innerHTML = `<div class="low-picker-bar">
+    <span>Shop tồn thấp: <strong>${list.length}</strong> · Đã chọn: <strong>${lowPickedShops.size}</strong></span>
+    <span>Mốc ≤ <strong>${Math.max(0, Number($('iLowThresh').value) || 0)}</strong> (gồm đi đường)</span>
+  </div>
+  <div class="low-picker-scroll">
+    <table class="low-picker-tbl">
+      <thead><tr>
+        <th style="width:40px"><input type="checkbox" id="lowPickHeadCb" ${allPicked ? 'checked' : ''} title="Chọn/bỏ chọn tất cả"></th>
+        <th class="l">Shop</th><th>Size</th><th>KV</th><th>Tồn sẵn</th><th>Đi đường</th><th>Tổng</th><th>Thiếu tới mốc</th>
+      </tr></thead>
+      <tbody>${list.map(s => {
+        const sel = lowPickedShops.has(s.shop);
+        return `<tr class="${sel ? 'sel' : ''}" data-shop="${esc(s.shop)}">
+          <td><input type="checkbox" class="low-shop-cb" data-shop="${esc(s.shop)}" ${sel ? 'checked' : ''}></td>
+          <td class="l"><b>${esc(formatShopLabel(s.shop))}</b></td>
+          <td>${s.size}</td>
+          <td>${s.kv}</td>
+          <td>${s.ready}</td>
+          <td>${s.dd || ''}</td>
+          <td><b>${s.tb}</b></td>
+          <td>${s.need ? `<span class="pill p-thieu">${s.need}</span>` : '0'}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>
+  </div>`;
 }
 function suggestLowStockReplenish() {
   if (!rows || !result) return [];
@@ -1871,10 +1901,27 @@ $('bLowClearAll').onclick = () => { lowPickedShops.clear(); lowRes = null; rende
 $('iLowThresh').onchange = () => { lowRes = null; renderLowShopChips(); if (tab === 'low') render(); };
 $('iLowDstKv').onchange = () => { lowRes = null; renderLowShopChips(); if (tab === 'low') render(); };
 $('lowShopChips').addEventListener('change', e => {
+  const headCb = e.target.closest('#lowPickHeadCb');
+  if (headCb) {
+    const list = getLowStockShops();
+    if (headCb.checked) list.forEach(s => lowPickedShops.add(s.shop));
+    else list.forEach(s => lowPickedShops.delete(s.shop));
+    renderLowShopChips();
+    if (!lowRes && tab === 'low') render();
+    return;
+  }
   const cb = e.target.closest('input.low-shop-cb'); if (!cb) return;
   const sh = cb.dataset.shop;
   if (cb.checked) lowPickedShops.add(sh); else lowPickedShops.delete(sh);
-  cb.parentElement.classList.toggle('sel', cb.checked);
+  renderLowShopChips();
+  if (!lowRes && tab === 'low') render();
+});
+$('lowShopChips').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const tr = e.target.closest('tr[data-shop]'); if (!tr) return;
+  const sh = tr.dataset.shop;
+  if (lowPickedShops.has(sh)) lowPickedShops.delete(sh); else lowPickedShops.add(sh);
+  renderLowShopChips();
   if (!lowRes && tab === 'low') render();
 });
 
