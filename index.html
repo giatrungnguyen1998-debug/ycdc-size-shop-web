@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gợi ý YCĐC hàng hóa theo Size Shop</title>
-<!-- Danh mục shop mặc định được đồng bộ từ sheet SIZESHOP trong Danh sách quản lý CPS 2026. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -68,6 +67,10 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 .turn-scope-tabs button{white-space:nowrap;padding:6px 8px;font-size:11px}
 .turn-scope-tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 #turnPersonSrcWrap[hidden],#turnPersonDstWrap[hidden],#turnShopSrcWrap[hidden],#turnShopDstWrap[hidden],#bSwapTurnShop[hidden]{display:none!important}
+.low-shop-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:130px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.low-shop-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid var(--line);border-radius:99px;font-size:12px;background:var(--bg);cursor:pointer;user-select:none}
+.low-shop-chip input{margin:0;cursor:pointer}
+.low-shop-chip.sel{border-color:var(--acc);background:var(--acc2);color:var(--acc);font-weight:600}
 </style>
 </head>
 <body>
@@ -126,6 +129,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
     <button class="tab" data-t="nhom">Tổng hợp nhóm hàng</button>
     <button class="tab" data-t="pair">Gom chuyến nguồn → nhận</button>
     <button class="tab" data-t="ton">Theo dõi tồn shop</button>
+    <button class="tab" data-t="low">Bổ sung tồn thấp</button>
     <button class="tab" data-t="anom">Tồn cao bất thường</button>
     <button class="tab" data-t="bal">Cân đối size</button>
   </div>
@@ -211,6 +215,19 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
       <span id="turnSysBench" class="note" style="font-weight:600;color:var(--acc);margin-left:auto"></span>
     </div>
   </div>
+  <div id="pLow" class="panel" hidden>
+    <div class="row">
+      <label>Mốc tổng tồn &le; (gồm đi đường)<input type="number" id="iLowThresh" value="20" min="0" step="1"></label>
+      <label>KV nhận<select id="iLowDstKv" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="" selected>HCM + Tỉnh</option><option value="HCM">HCM</option><option value="Tỉnh">Tỉnh</option></select></label>
+      <label>KV nguồn<select id="iLowSrcKv" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="" selected>HCM + Tỉnh</option><option value="HCM">HCM</option><option value="Tỉnh">Tỉnh</option></select></label>
+      <button type="button" id="bLowScan" class="sec">Quét shop tồn thấp</button>
+      <button type="button" id="bLowSuggest">Tạo gợi ý bổ sung (theo Model)</button>
+      <button type="button" id="bLowPickAll" class="mini sec">Chọn tất cả shop</button>
+      <button type="button" id="bLowClearAll" class="mini ghost">Bỏ chọn</button>
+    </div>
+    <p class="note" style="margin:8px 0 0">Bước 1: Chọn <b>Nhóm hàng</b> bên dưới và nhập <b>Mốc tổng tồn &le; SL</b> (tính cả <i>đi đường</i>, loại kho mượn/KM). Bước 2: Tick chọn các shop muốn bổ sung → bấm <b>Tạo gợi ý bổ sung</b> để kéo máy từ shop tồn nhiều → shop đã tick theo <b>cụm Model</b>.</p>
+    <div id="lowShopChips" class="low-shop-grid"></div>
+  </div>
   <div id="pAnom" class="panel" hidden>
     <div class="row">
       <label>Ngưỡng ngày tồn cục bộ (&lt;)<input type="number" id="iAnomDays" value="3" min="1" step="1"></label>
@@ -256,6 +273,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 </main>
 <script>
 const SHOP_ALIASES = {
+  'HCM 190NDT': 'HCM 190NTD',
   'HCM 379DBP': 'HCM 377DBP',
   'HCM HOC MON': 'HCM 4/39QT',
   'HCM HOCMON': 'HCM 4/39QT',
@@ -283,6 +301,21 @@ function canonicalShop(name) {
 function formatShopLabel(name) {
   const c = canonicalShop(name);
   return SHOP_DISPLAY_MAP[c] || c;
+}
+function normalizeShopKey(raw, canonicalSet = null) {
+  const c = canonicalShop(raw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9/ ]+/gi, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  if (!c) return '';
+  if (SHOP_ALIASES[c]) return SHOP_ALIASES[c];
+  const m = c.match(/^(HCM|BD|BDU|DON|BRI|VT|VTA|BDI|QNG|DLA|NTR|NTH|KHO|PTH|BTH|GLA|LDO|BPH|TNI|BTR|VLO|TVI|TGI|AGI|DTH|LAN|KGI|CMA|BLI|CTH|STR)\s+(.+)$/);
+  const compact = m ? `${m[1]} ${m[2].replace(/\s+/g, '')}` : c.replace(/\s+/g, '');
+  if (SHOP_ALIASES[compact]) return SHOP_ALIASES[compact];
+  if (canonicalSet && canonicalSet.has(compact)) return compact;
+  if (canonicalSet && m) {
+    const code = m[2].replace(/\s+/g, '');
+    const hits = [...canonicalSet].filter(k => k.endsWith(' ' + code));
+    if (hits.length === 1) return hits[0];
+  }
+  return compact;
 }
 
 (function (root) {
@@ -746,11 +779,22 @@ function formatShopLabel(name) {
 })(this);
 
 const DEFAULT_SIZES = {"BD 156DT747":"C","BD 183PL":"B","BD 427DLBD":"A","BD 100NVT":"B","BD 63HHMH":"C","BD 253NAN":"A","HCM 2LHP":"D","HCM 488N5":"D","DON 57PVT":"A","DON F1DK":"D","DON 7BVH":"C","DON 58BMTT":"C","DON 175HV":"C","DON 237LTT":"D","DON 307LD":"C","BRI 31NHT":"C","VT 491BMTT":"C","VTA 165LHP":"B","HCM 839DL":"D","BDI 669THD":"C","QNG 289QT":"C","DLA 105THD":"D","NTR 3TN":"A","NTH 339TN":"C","KHO 1HC":"D","PTH 165THD":"C","HCM 377DBP":"A","HCM 536XVNT":"B","HCM 139TN":"S","HCM 190NTD":"B","HCM 55BTQK":"S","HCM 220TQK":"A","HCM 248NTT":"A","HCM 435NTT":"B","HCM 571HTP":"B","HCM 1716HTP":"C","DLA 116PBC":"B","GLA 21QT":"C","DLA 429LD":"D","LDO 04NVC":"B","LDO 279BTX":"C","LDO 739TP":"C","LDO 81TN":"C","BPH 968PRD":"D","HCM 632AKVC":"B","HCM 943KVC":"B","HCM 18VVN":"S","HCM 71TNV":"D","HCM 59QT":"B","HCM 525AQT":"A","HCM 272NO":"A","HCM 567LQD":"A","HCM 125LVV":"A","HCM 241LVV":"B","HCM 241DXH":"B","HCM C3PH":"B","HCM 579DBT":"B","HCM 296BTH":"S","HCM 347NTP":"A","HCM 17PVH":"B","HCM 1ANAT":"B","HCM 93/8CNAT":"B","HCM 4/39QT":"C","HCM 177KH":"B","HCM 134NTH":"S","HCM 157NTMK":"B","HCM 785THD":"B","HCM 386HL2":"C","HCM 472LTT":"B","HCM 449TKTQ":"B","HCM 1075BHG":"A","HCM 460HG":"B","HCM 888TL10":"B","HCM 457LDH":"B","HCM 190BHVT":"A","HCM 359CH":"B","HCM 672AC":"B","HCM 956AC":"C","HCM 114PDL":"B","HCM 193TL8":"B","HCM 58TL8":"D","HCM 127NTT":"C","HCM 161NS":"B","HCM 20TL":"D","BTR 15DK":"B","VLO 300ADHM":"D","VLO 56DPTB":"C","TVI 24DBP":"C","VLO 4LTT":"D","TGI 472AB":"B","AGI 912THD":"C","AGI 1393THD":"C","AGI 272LL":"D","DTH 81NH":"C","DTH 103HV":"D","LAN 122HV":"B","LAN 82NHT":"C","TNI 76BT2":"D","TNI 214QL22":"C","TNI 855CMT8":"B","KGI 35HV":"B","AGI 405NTT":"D","KGI 117NTT":"B","CMA 34THD":"C","BLI 289TP":"C","CTH 133CMTT":"B","CTH 272BMTT":"A","CTH 141NVC":"D","CTH 78NCT":"D","STR 91HV":"C"};
-const DEFAULT_SHOP_PEOPLE = {"BDU 156DT747":["Đặng Hồ Thiên Ân"],"BDU 183PL":["Đặng Hồ Thiên Ân"],"BDU 427DLBD":["Đặng Hồ Thiên Ân"],"BDU 100NVT":["Đặng Hồ Thiên Ân"],"BDU 63HHMH":["Phạm Tấn Phong"],"BDU 253NAN":["Phạm Tấn Phong"],"HCM 2LHP":["Phạm Tấn Phong"],"HCM 488N5":["Phạm Tấn Phong"],"DON 57PVT":["Phạm Tấn Phong"],"DON F1DK":["Bùi Hải Đường"],"DON 7BVH":["Bùi Hải Đường"],"DON 58BMTT":["Bùi Hải Đường"],"DON 175HV":["Lỷ A Sáng"],"DON 237LTT":["Lỷ A Sáng"],"DON 307LD":["Lỷ A Sáng"],"BRI 31NHT":["Phạm Thị Hàm Mi"],"BRI 491BMTT":["Phạm Thị Hàm Mi"],"BRI 165LHP":["Phạm Thị Hàm Mi"],"HCM 839DL":["Phạm Thị Hàm Mi"],"BDI 669THD":["Lưu Quốc Khoa"],"QNG 289QT":["Lưu Quốc Khoa"],"DLA 105THD":["Lưu Quốc Khoa"],"KHO 3TN":["Trương Hải Đăng"],"NTH 339TN":["Trương Hải Đăng"],"KHO 1HC":["Trương Hải Đăng"],"BTH 165THD":["Trương Hải Đăng"],"HCM 377DBP":["Bùi Văn Định"],"HCM 536XVNT":["Bùi Văn Định"],"HCM 139TN":["Bùi Văn Định"],"HCM 190NTD":["Bùi Văn Định"],"HCM 55BTQK":["Lê Đức Thịnh"],"HCM 220TQK":["Lê Đức Thịnh"],"HCM 248NTT":["Cao Hoàng Thịnh"],"HCM 435NTT":["Cao Hoàng Thịnh"],"HCM 571HTP":["Cao Hoàng Thịnh"],"HCM 1716HTP":["Cao Hoàng Thịnh"],"DLA 116PBC":["Đỗ Xuân Long"],"GLA 21QT":["Đỗ Xuân Long"],"DLA 429LD":["Đỗ Xuân Long"],"LDO 04NVC":["Huỳnh Đắc Ly"],"LDO 279BTX":["Huỳnh Đắc Ly"],"LDO 739TP":["Huỳnh Đắc Ly"],"LDO 81TN":["Huỳnh Đắc Ly"],"BPH 968PRD":["Huỳnh Đắc Ly"],"HCM 632AKVC":"Võ Thị Hiền Trang".split('|'),"HCM 943KVC":["Võ Thị Hiền Trang"],"HCM 18VVN":["Võ Thị Hiền Trang"],"HCM 71TNV":["Võ Thị Hiền Trang"],"HCM 59QT":["Lại Vũ Lâm"],"HCM 525AQT":["Lại Vũ Lâm"],"HCM 272NO":["Lại Vũ Lâm"],"HCM 567LQD":["Lại Vũ Lâm"],"HCM 125LVV":["Ngô Thanh Giám"],"HCM 241LVV":["Ngô Thanh Giám"],"HCM 241DXH":["Ngô Thanh Giám"],"HCM C3PH":["Dương Tiến Minh"],"HCM 579DBT":["Dương Tiến Minh"],"HCM 296BTH":["Dương Tiến Minh"],"HCM 347NTP":["Dương Tiến Minh"],"HCM 17PVH":["Nguyễn Nhựt Phong"],"HCM 1ANAT":["Nguyễn Nhựt Phong"],"HCM 93/8CNAT":["Nguyễn Nhựt Phong"],"HCM 4/39QT":["Nguyễn Nhựt Phong"],"HCM 177KH":["Ừng Phú Hưng"],"HCM 134NTH":["Ừng Phú Hưng"],"HCM 157NTMK":["Ừng Phú Hưng"],"HCM 785THD":["Ừng Phú Hưng"],"HCM 386HL2":["Hoàng Võ Cung Giáng Mi"],"HCM 472LTT":["Hoàng Võ Cung Giáng Mi"],"HCM 449TKTQ":["Hoàng Võ Cung Giáng Mi"],"HCM 1075BHG":["Mai Ngọc Trường"],"HCM 460HG":["Mai Ngọc Trường"],"HCM 888TL10":["Mai Ngọc Trường"],"HCM 457LDH":["Mai Ngọc Trường"],"HCM 190BHVT":["Lâm Minh Triết"],"HCM 359CH":["Lâm Minh Triết"],"HCM 672AC":["Lâm Minh Triết"],"HCM 956AC":["Lâm Minh Triết"],"HCM 114PDL":["Lâm Minh Triết"],"HCM 193TL8":["Lê Phi Hậu"],"HCM 58TL8":["Lê Phi Hậu"],"HCM 127NTT":["Nguyễn Ngọc Trung Sơn"],"HCM 161NS":["Nguyễn Ngọc Trung Sơn"],"HCM 20TL":["Nguyễn Ngọc Trung Sơn"],"BTR 15DK":["Nguyễn Phi Long"],"VLO 300ADHM":["Nguyễn Phi Long"],"VLO 56DPTB":["Nguyễn Phi Long"],"TVI 24DBP":["Nguyễn Phi Long"],"VLO 4LTT":["Nguyễn Phi Long"],"TGI 472AB":["Nguyễn Phi Long"],"AGI 912THD":["Lê Văn Vũ Linh"],"AGI 1393THD":["Lê Văn Vũ Linh"],"AGI 272LL":["Lê Văn Vũ Linh"],"DTH 81NH":["Lê Văn Vũ Linh"],"DTH 103HV":["Lê Văn Vũ Linh"],"LAN 122HV":["Huỳnh Tấn Tài"],"LAN 82NHT":["Huỳnh Tấn Tài"],"TNI 76BT2":["Huỳnh Tấn Tài"],"TNI 214QL22":["Huỳnh Tấn Tài"],"TNI 855CMT8":["Huỳnh Tấn Tài"],"KGI 35HV":["Lê Trạc Đồng"],"AGI 405NTT":["Lê Trạc Đồng"],"KGI 117NTT":["Lê Trạc Đồng"],"CMA 34THD":["Lê Trạc Đồng"],"BLI 289TP":["Lê Trạc Đồng"],"CTH 133CMTT":["Đoàn Mỹ Duyên"],"CTH 272BMTT":["Đoàn Mỹ Duyên"],"CTH 141NVC":["Đoàn Mỹ Duyên"],"CTH 78NCT":["Đoàn Mỹ Duyên"],"STR 91HV":["Đoàn Mỹ Duyên"]};
+const DEFAULT_SHOP_PEOPLE = {"BDU 156DT747":["Đặng Hồ Thiên Ân"],"BDU 183PL":["Đặng Hồ Thiên Ân"],"BDU 427DLBD":["Đặng Hồ Thiên Ân"],"BDU 100NVT":["Đặng Hồ Thiên Ân"],"BD 156DT747":["Đặng Hồ Thiên Ân"],"BD 183PL":["Đặng Hồ Thiên Ân"],"BD 427DLBD":["Đặng Hồ Thiên Ân"],"BD 100NVT":["Đặng Hồ Thiên Ân"],"BDU 63HHMH":["Phạm Tấn Phong"],"BDU 253NAN":["Phạm Tấn Phong"],"BD 63HHMH":["Phạm Tấn Phong"],"BD 253NAN":["Phạm Tấn Phong"],"HCM 2LHP":["Phạm Tấn Phong"],"HCM 488N5":["Phạm Tấn Phong"],"DON 57PVT":["Phạm Tấn Phong"],"DON F1DK":["Bùi Hải Đường"],"DON 7BVH":["Bùi Hải Đường"],"DON 58BMTT":["Bùi Hải Đường"],"DON 175HV":["Lỷ A Sáng"],"DON 237LTT":["Lỷ A Sáng"],"DON 307LD":["Lỷ A Sáng"],"BRI 31NHT":["Phạm Thị Hàm Mi"],"BRI 491BMTT":["Phạm Thị Hàm Mi"],"VT 491BMTT":["Phạm Thị Hàm Mi"],"BRI 165LHP":["Phạm Thị Hàm Mi"],"VTA 165LHP":["Phạm Thị Hàm Mi"],"HCM 839DL":["Phạm Thị Hàm Mi"],"BDI 669THD":["Lưu Quốc Khoa"],"QNG 289QT":["Lưu Quốc Khoa"],"DLA 105THD":["Lưu Quốc Khoa"],"KHO 3TN":["Trương Hải Đăng"],"NTR 3TN":["Trương Hải Đăng"],"NTH 339TN":["Trương Hải Đăng"],"KHO 1HC":["Trương Hải Đăng"],"BTH 165THD":["Trương Hải Đăng"],"PTH 165THD":["Trương Hải Đăng"],"HCM 377DBP":["Bùi Văn Định"],"HCM 536XVNT":["Bùi Văn Định"],"HCM 139TN":["Bùi Văn Định"],"HCM 190NTD":["Bùi Văn Định"],"HCM 55BTQK":["Lê Đức Thịnh"],"HCM 220TQK":["Lê Đức Thịnh"],"HCM 248NTT":["Cao Hoàng Thịnh"],"HCM 435NTT":["Cao Hoàng Thịnh"],"HCM 571HTP":["Cao Hoàng Thịnh"],"HCM 1716HTP":["Cao Hoàng Thịnh"],"DLA 116PBC":["Đỗ Xuân Long"],"GLA 21QT":["Đỗ Xuân Long"],"DLA 429LD":["Đỗ Xuân Long"],"LDO 04NVC":["Huỳnh Đắc Ly"],"LDO 279BTX":["Huỳnh Đắc Ly"],"LDO 739TP":["Huỳnh Đắc Ly"],"LDO 81TN":["Huỳnh Đắc Ly"],"BPH 968PRD":["Huỳnh Đắc Ly"],"HCM 632AKVC":["Võ Thị Hiền Trang"],"HCM 943KVC":["Võ Thị Hiền Trang"],"HCM 18VVN":["Võ Thị Hiền Trang"],"HCM 71TNV":["Võ Thị Hiền Trang"],"HCM 59QT":["Lại Vũ Lâm"],"HCM 525AQT":["Lại Vũ Lâm"],"HCM 272NO":["Lại Vũ Lâm"],"HCM 567LQD":["Lại Vũ Lâm"],"HCM 125LVV":["Ngô Thanh Giám"],"HCM 241LVV":["Ngô Thanh Giám"],"HCM 241DXH":["Ngô Thanh Giám"],"HCM C3PH":["Dương Tiến Minh"],"HCM 579DBT":["Dương Tiến Minh"],"HCM 296BTH":["Dương Tiến Minh"],"HCM 347NTP":["Dương Tiến Minh"],"HCM 17PVH":["Nguyễn Nhựt Phong"],"HCM 1ANAT":["Nguyễn Nhựt Phong"],"HCM 93/8CNAT":["Nguyễn Nhựt Phong"],"HCM 4/39QT":["Nguyễn Nhựt Phong"],"HCM 177KH":["Ừng Phú Hưng"],"HCM 134NTH":["Ừng Phú Hưng"],"HCM 157NTMK":["Ừng Phú Hưng"],"HCM 785THD":["Ừng Phú Hưng"],"HCM 386HL2":["Hoàng Võ Cung Giáng Mi"],"HCM 472LTT":["Hoàng Võ Cung Giáng Mi"],"HCM 449TKTQ":["Hoàng Võ Cung Giáng Mi"],"HCM 1075BHG":["Mai Ngọc Trường"],"HCM 460HG":["Mai Ngọc Trường"],"HCM 888TL10":["Mai Ngọc Trường"],"HCM 457LDH":["Mai Ngọc Trường"],"HCM 190BHVT":["Lâm Minh Triết"],"HCM 359CH":["Lâm Minh Triết"],"HCM 672AC":["Lâm Minh Triết"],"HCM 956AC":["Lâm Minh Triết"],"HCM 114PDL":["Lâm Minh Triết"],"HCM 193TL8":["Lê Phi Hậu"],"HCM 58TL8":["Lê Phi Hậu"],"HCM 127NTT":["Nguyễn Ngọc Trung Sơn"],"HCM 161NS":["Nguyễn Ngọc Trung Sơn"],"HCM 20TL":["Nguyễn Ngọc Trung Sơn"],"BTR 15DK":["Nguyễn Phi Long"],"VLO 300ADHM":["Nguyễn Phi Long"],"VLO 56DPTB":["Nguyễn Phi Long"],"TVI 24DBP":["Nguyễn Phi Long"],"VLO 4LTT":["Nguyễn Phi Long"],"TGI 472AB":["Nguyễn Phi Long"],"AGI 912THD":["Lê Văn Vũ Linh"],"AGI 1393THD":["Lê Văn Vũ Linh"],"AGI 272LL":["Lê Văn Vũ Linh"],"DTH 81NH":["Lê Văn Vũ Linh"],"DTH 103HV":["Lê Văn Vũ Linh"],"LAN 122HV":["Huỳnh Tấn Tài"],"LAN 82NHT":["Huỳnh Tấn Tài"],"TNI 76BT2":["Huỳnh Tấn Tài"],"TNI 214QL22":["Huỳnh Tấn Tài"],"TNI 855CMT8":["Huỳnh Tấn Tài"],"KGI 35HV":["Lê Trạc Đồng"],"AGI 405NTT":["Lê Trạc Đồng"],"KGI 117NTT":["Lê Trạc Đồng"],"CMA 34THD":["Lê Trạc Đồng"],"BLI 289TP":["Lê Trạc Đồng"],"CTH 133CMTT":["Đoàn Mỹ Duyên"],"CTH 272BMTT":["Đoàn Mỹ Duyên"],"CTH 141NVC":["Đoàn Mỹ Duyên"],"CTH 78NCT":["Đoàn Mỹ Duyên"],"STR 91HV":["Đoàn Mỹ Duyên"]};
 let shopPeople = DEFAULT_SHOP_PEOPLE;
 function shortPersonName(name) { const p=String(name||"").trim().split(/\s+/); return p.slice(-2).join(" "); }
-function shopHasPerson(shop, person) { if (!person) return true; const q=String(person).trim().toLocaleLowerCase('vi'); return (shopPeople[shop] || []).some(p => String(p).trim().toLocaleLowerCase('vi') === q || shortPersonName(p).toLocaleLowerCase('vi') === q); }
-let sizes = DEFAULT_SIZES, rows = null, soRows = null, soSalesMap = null, doneTickets = [], result = null, tab = 'list', lastCfg = null, shopRes = null, modelRes = null, highRes = null, turnYcdcRes = null;
+function shopHasPerson(shop, person) {
+  if (!person) return true;
+  const q = String(person).trim().toLocaleLowerCase('vi');
+  const normShop = canonicalShop(shop);
+  const direct = shopPeople[normShop] || shopPeople[shop] || [];
+  if (direct.some(p => String(p).trim().toLocaleLowerCase('vi') === q || shortPersonName(p).toLocaleLowerCase('vi') === q)) return true;
+  const keyShop = normalizeShopKey(shop, new Set(Object.keys(shopPeople)));
+  const hit = shopPeople[keyShop] || [];
+  if (hit.some(p => String(p).trim().toLocaleLowerCase('vi') === q || shortPersonName(p).toLocaleLowerCase('vi') === q)) return true;
+  return false;
+}
+let sizes = DEFAULT_SIZES, rows = null, soRows = null, soSalesMap = null, doneTickets = [], result = null, tab = 'list', lastCfg = null, shopRes = null, modelRes = null, highRes = null, turnYcdcRes = null, lowRes = null;
+const lowPickedShops = new Set();
 let db = null, user = null, me = null, canWrite = true, tickets = [], modelTens = null, modelUnmatched = [], dsMeta = null, loadedVer = null, names = {}, ticketUnsub = null, today = '';
 const todayVN = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
 const timeVN = ms => ms ? new Date(ms).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}) : '';
@@ -979,6 +1023,7 @@ function recompute() {
   if (turnYcdcRes) runTurnYcdc();
   const nh = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]), cur = $('fNhom').value;
   $('fNhom').innerHTML = '<option value="">Tất cả nhóm hàng</option>' + nh.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  if (tab === 'low') renderLowShopChips();
   renderKpis(); render(); $('res').hidden = false; $('twBar').hidden = false; $('bCopy').disabled = false; $('bExportViewXlsx').disabled = false; $('bAuditData').disabled = false; $('bRun').disabled = false;
   $('bDl').hidden = !dl; $('bDl').disabled = !dl;
   const ex = Object.values(result.excluded).reduce((a, b) => a + b, 0);
@@ -1005,7 +1050,9 @@ function renderKpis() {
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); tab = b.dataset.t;
-  if (tab === 'high' && rows) runHighFilter(); else render();
+  if (tab === 'high' && rows) runHighFilter();
+  else if (tab === 'low' && rows) { renderLowShopChips(); render(); }
+  else render();
 });
 ['fKV', 'fQ', 'fMode', 'fSz', 'fArea'].forEach(id => $(id).oninput = render);
 $('fNhom').oninput = () => {
@@ -1015,6 +1062,7 @@ $('fNhom').oninput = () => {
     if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc();
     else render();
   }
+  else if (tab === 'low' && rows) { lowRes = null; renderLowShopChips(); render(); }
   else render();
 };
 
@@ -1387,7 +1435,9 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
     }
     covAfterMap[mod] = scope.filter(s => (modQ[s][mod] || 0) > 0).length;
   }
-  return { lines, targetShop, targetSrcShop, srcPerson, dstPerson, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, priorityMode, td, covBeforeMap, covAfterMap };
+  const srcPersonShops = srcPerson ? st.shops.filter(s => shopHasPerson(s, srcPerson)).length : st.shops.length;
+  const dstPersonShops = dstPerson ? st.shops.filter(s => shopHasPerson(s, dstPerson)).length : st.shops.length;
+  return { lines, targetShop, targetSrcShop, srcPerson, dstPerson, srcPersonShops, dstPersonShops, qStr, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, priorityMode, td, covBeforeMap, covAfterMap };
 }
 function tonData(nhomFilter) {
   const nhoms = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]);
@@ -1422,6 +1472,94 @@ function tonData(nhomFilter) {
   shops.forEach(r => { r.ta = r.tb - r.out + r.inn; });
   shops.sort((a, b) => a.kv.localeCompare(b.kv) || SO[a.size] - SO[b.size] || b.ta - a.ta);
   return {nhoms, shops, selNhom};
+}
+
+function getLowStockShops() {
+  if (!result) return [];
+  const nhomSel = $('fNhom').value, thresh = Math.max(0, Number($('iLowThresh').value) || 0), dstKv = $('iLowDstKv').value;
+  const { shops } = tonData(nhomSel);
+  return shops.filter(s => s.tb <= thresh && (!dstKv || s.kv === dstKv)).map(s => ({
+    ...s,
+    need: Math.max(0, thresh - s.tb)
+  })).sort((a, b) => a.tb - b.tb || a.shop.localeCompare(b.shop));
+}
+function renderLowShopChips() {
+  const wrap = $('lowShopChips'); if (!wrap) return;
+  const list = getLowStockShops();
+  if (!list.length) {
+    wrap.innerHTML = '<span class="note">Không có shop nào tồn tổng ≤ mốc đã chọn.</span>';
+    return;
+  }
+  wrap.innerHTML = list.map(s => {
+    const sel = lowPickedShops.has(s.shop);
+    return `<label class="low-shop-chip${sel ? ' sel' : ''}"><input type="checkbox" class="low-shop-cb" data-shop="${esc(s.shop)}" ${sel ? 'checked' : ''}><span>${esc(formatShopLabel(s.shop))}</span><b>(${s.tb}${s.dd ? ` · ĐĐ:${s.dd}` : ''})</b></label>`;
+  }).join('');
+}
+function suggestLowStockReplenish() {
+  if (!rows || !result) return [];
+  const nhomSel = $('fNhom').value.trim().toUpperCase();
+  const thresh = Math.max(0, Number($('iLowThresh').value) || 0);
+  const srcKv = $('iLowSrcKv').value;
+  const picked = [...lowPickedShops].filter(s => sizes[s]);
+  if (!picked.length) return { lines: [], error: 'Vui lòng tick chọn ít nhất 1 shop tồn thấp cần bổ sung ở phía trên.' };
+  const base = YCDC.run(rows, sizes, Object.assign({}, lastCfg, { onlyModels: new Set() }));
+  const st = base.state, cfg = base.cfg;
+  const shopTot = s => {
+    if (nhomSel) return st.nhomTot[s][nhomSel] || 0;
+    return Object.values(st.nhomTot[s] || {}).reduce((a, v) => a + (v || 0), 0);
+  };
+  const modQ = {};
+  for (const s of st.shops) {
+    modQ[s] = {};
+    for (const [ten, e] of Object.entries(st.stock[s] || {})) {
+      if (nhomSel && e.nhom !== nhomSel) continue;
+      const mod = extractModelName(ten) || ten;
+      modQ[s][mod] = (modQ[s][mod] || 0) + (e ? e.tot : 0);
+    }
+  }
+  const models = [...new Set(Object.values(st.modelInfo).filter(m => !nhomSel || m.nhom === nhomSel).map(m => extractModelName(m.ten) || m.ten))];
+  const lines = [];
+  const dstSorted = picked.sort((a, b) => shopTot(a) - shopTot(b) || a.localeCompare(b));
+  for (let guard = 0; guard < 2000; guard++) {
+    const needShops = dstSorted.filter(d => shopTot(d) < thresh);
+    if (!needShops.length) break;
+    let moved = false;
+    for (const d of needShops) {
+      const dstBeforeTot = shopTot(d);
+      const candModels = models.map(mod => ({ mod, dq: modQ[d][mod] || 0 }))
+        .sort((a, b) => a.dq - b.dq || a.mod.localeCompare(b.mod));
+      for (const cm of candModels) {
+        const mod = cm.mod;
+        const candSrc = st.shops.filter(s => {
+          if (s === d || lowPickedShops.has(s)) return false;
+          if (srcKv && (YCDC.isHCM(s) ? 'HCM' : 'Tỉnh') !== srcKv) return false;
+          if ((modQ[s][mod] || 0) <= cm.dq + 1) return false;
+          const skus = Object.keys(st.stock[s] || {}).filter(t => (!nhomSel || st.stock[s][t].nhom === nhomSel) && (extractModelName(t) || t) === mod && st.stock[s][t].onhand.length > 0 && st.stock[s][t].tot - 1 >= cfg.keepMin);
+          return skus.length > 0;
+        }).sort((a, b) => (modQ[b][mod] || 0) - (modQ[a][mod] || 0) || shopTot(b) - shopTot(a) || a.localeCompare(b));
+        if (!candSrc.length) continue;
+        const s = candSrc[0];
+        const skus = Object.keys(st.stock[s] || {}).filter(t => (!nhomSel || st.stock[s][t].nhom === nhomSel) && (extractModelName(t) || t) === mod && st.stock[s][t].onhand.length > 0 && st.stock[s][t].tot - 1 >= cfg.keepMin)
+          .sort((a, b) => (st.stock[s][b].onhand[0].nt || 0) - (st.stock[s][a].onhand[0].nt || 0));
+        const ten = skus[0], se = st.stock[s][ten], unit = se.onhand.shift(), nh = se.nhom;
+        const srcModBefore = modQ[s][mod] || 0, dstModBefore = modQ[d][mod] || 0;
+        se.tot--; st.nhomTot[s][nh]--; modQ[s][mod] = Math.max(0, srcModBefore - 1);
+        const re = st.stock[d][ten] || (st.stock[d][ten] = { tot: 0, onhand: [], nhom: nh });
+        re.tot++; st.nhomTot[d][nh] = (st.nhomTot[d][nh] || 0) + 1; modQ[d][mod] = dstModBefore + 1;
+        lines.push({
+          stt: lines.length + 1, nhom: nh, model: mod, ten, imei: unit.imei, ngayTon: unit.nt,
+          src: s, srcKV: YCDC.isHCM(s) ? 'HCM' : 'Tỉnh', srcSize: sizes[s], srcModBefore, srcModAfter: modQ[s][mod],
+          dst: d, dstKV: YCDC.isHCM(d) ? 'HCM' : 'Tỉnh', dstSize: sizes[d], dstModBefore, dstModAfter: modQ[d][mod],
+          dstTotBefore: dstBeforeTot, dstTotAfter: shopTot(d),
+          loai: dstModBefore === 0 ? 'Phủ mới' : 'Bổ sung'
+        });
+        moved = true; break;
+      }
+      if (moved) break;
+    }
+    if (!moved) break;
+  }
+  return { lines, thresh, nhomSel };
 }
 
 function detectAbnormalStock(maxDays, minQty, scopeMode, groupBy) {
@@ -1462,12 +1600,12 @@ function detectAbnormalStock(maxDays, minQty, scopeMode, groupBy) {
 
 function render() {
   const T = $('tbl'); let html = '', note = '';
-  $('fKV').hidden = tab === 'nhom' || tab === 'bal' || tab === 'ton' || tab === 'high' || tab === 'turn' || tab === 'anom';
+  $('fKV').hidden = tab === 'nhom' || tab === 'bal' || tab === 'ton' || tab === 'high' || tab === 'turn' || tab === 'anom' || tab === 'low';
   ['fMode', 'fSz', 'fArea'].forEach(id => $(id).hidden = tab !== 'ton' && tab !== 'high' && tab !== 'turn');
   $('fMode').hidden = tab !== 'ton';
-  $('pShop').hidden = tab !== 'shop'; $('pHigh').hidden = tab !== 'high'; $('pTurn').hidden = tab !== 'turn'; $('pAnom').hidden = tab !== 'anom';
-  if (tab === 'shop' || tab === 'high' || tab === 'turn' || tab === 'anom') $('fKV').hidden = true;
-  $('barDone').hidden = tab !== 'list' && tab !== 'high' && tab !== 'shop' && !(tab === 'turn' && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair' || $('iTurnMode').value === 'stock'));
+  $('pShop').hidden = tab !== 'shop'; $('pHigh').hidden = tab !== 'high'; $('pTurn').hidden = tab !== 'turn'; $('pLow').hidden = tab !== 'low'; $('pAnom').hidden = tab !== 'anom';
+  if (tab === 'shop' || tab === 'high' || tab === 'turn' || tab === 'low' || tab === 'anom') $('fKV').hidden = true;
+  $('barDone').hidden = tab !== 'list' && tab !== 'high' && tab !== 'shop' && tab !== 'low' && !(tab === 'turn' && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair' || $('iTurnMode').value === 'stock'));
   if (tab === 'list') {
     const r = filtered(result.lines, {kv: route, txt: l => formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.ten + ' ' + l.imei});
     html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Shop nhận</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Loại</th><th class="n">Tối đa nhận</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
@@ -1577,6 +1715,11 @@ function render() {
               return `<tr><td class="n">${l.stt}</td>${hideNhomCol ? '' : `<td>${esc(l.nhom)}</td>`}<td><b>${esc(l.model)}</b></td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td><b>${esc(formatShopLabel(l.src))}</b></td><td>${l.srcKV}</td><td>${l.srcSize}</td><td>${vqtBadge(l.srcCls, modW ?? sysW)}</td><td>${vqtBadge(l.srcShopCls, sysW)}</td><td class="n">${l.srcModBefore}→${l.srcModAfter}</td><td><b>${esc(formatShopLabel(l.dst))}</b></td><td>${l.dstKV}</td><td>${l.dstSize}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vqtBadge(l.dstCls, modW ?? sysW)}</td><td>${vqtBadge(l.modSysCls, sysW)}</td><td>${vqtBadge(l.dstShopCls, sysW)}</td><td class="n">${l.dstModBefore}→${l.dstModAfter}</td><td><span class="pill ${l.dstCls.code === 'thieu' ? 'p-thieu' : l.dstSo > 0 ? 'p-vqt' : 'p-phu'}">${esc(l.reason)}</span>${l.srcLowWarn ? ` <span class="pill p-drain-warn" title="Shop nguồn bán được (${l.srcSo}) và tồn còn ${l.srcModAfter} máy sau rút">⚠ Rút hụt nguồn (còn ${l.srcModAfter})</span>` : ''}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
             }).join('');
         }
+        if (!r.length && turnScopeMode === 'person') {
+          note = `Không có gợi ý khớp. AM nguồn (${turnYcdcRes.srcPerson || 'Tất cả'}): ${turnYcdcRes.srcPersonShops} shop | AM nhận (${turnYcdcRes.dstPerson || 'Tất cả'}): ${turnYcdcRes.dstPersonShops} shop. Thử kiểm tra lại ngưỡng nguồn/nhận hoặc ô tìm kiếm bên dưới.`;
+        } else {
+          note = `${r.length.toLocaleString('vi-VN')} dòng gợi ý theo VQT.`;
+        }
       }
     } else if (tMode === 'shop') {
       const r = tdBase.shopSummary.filter(x => (!sz || x.size === sz) && (!ar || x.kv === ar) && (!shopQ || formatShopLabel(x.shop).toUpperCase().includes(shopQ)) && (!q || formatShopLabel(x.shop).toUpperCase().includes(q)) && matchStatus(x.cls.code));
@@ -1598,6 +1741,24 @@ function render() {
       html = `<tr><th class="n">STT</th><th>Shop</th><th>Size</th><th>KV</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Model</th><th class="n">Tồn model</th><th class="n">Bán (${soCol})</th><th>Xếp loại / VQT tuần</th><th>VQT model HT</th><th class="n">Độ phủ model</th><th>VQT chung shop ${n ? '(' + esc(n) + ')' : ''}</th></tr>` +
         `<tr class="tot"><td></td><td><b>Tổng (${r.length.toLocaleString('vi-VN')} dòng)</b></td><td></td><td></td>${hideNhomCol ? '' : '<td></td>'}<td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td><td></td><td></td></tr>` +
         r.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(x.shop))}</b></td><td>${x.size}</td><td>${x.kv}</td>${hideNhomCol ? '' : `<td>${esc(x.nhom)}</td>`}<td><b>${esc(x.ten)}</b></td><td class="n">${fmt(x.stock)}</td><td class="n">${fmt(x.sales)}</td><td>${vqtBadge(x.cls, x.modSysCls ? x.modSysCls.vqtWeeks : tdBase.sysCls.vqtWeeks)}</td><td>${vqtBadge(x.modSysCls, tdBase.sysCls.vqtWeeks)}</td><td class="n">${fmt(x.modCovPct)}%</td><td>${vqtBadge(x.shopCls, tdBase.sysCls.vqtWeeks)}</td></tr>`).join('');
+    }
+  } else if (tab === 'low') {
+    const q = $('fQ').value.trim().toUpperCase();
+    if (!lowRes) {
+      const list = getLowStockShops().filter(s => !q || formatShopLabel(s.shop).toUpperCase().includes(q));
+      html = '<tr><th class="n">STT</th><th>Shop tồn thấp</th><th>Size</th><th>KV</th><th class="n">Tồn sẵn</th><th class="n">Đi đường</th><th class="n">Tổng hiện tại</th><th class="n">Còn thiếu tới mốc</th><th>Đã chọn</th></tr>' +
+        list.map((s, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(s.shop))}</b></td><td>${s.size}</td><td>${s.kv}</td><td class="n">${s.ready}</td><td class="n">${s.dd || ''}</td><td class="n"><span class="pill p-thieu">${s.tb}</span></td><td class="n">${s.need}</td><td>${lowPickedShops.has(s.shop) ? '<span class="pill p-ok">Đã chọn</span>' : ''}</td></tr>`).join('');
+      note = `Tìm thấy ${list.length} shop có tổng tồn ≤ ${Number($('iLowThresh').value) || 0} (gồm đi đường). Tick chọn các shop ở khung trên rồi bấm "Tạo gợi ý bổ sung (theo Model)".`;
+    } else if (lowRes.error) {
+      html = ''; note = lowRes.error;
+    } else {
+      const r = lowRes.lines.filter(l => !q || (formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.model + ' ' + l.ten + ' ' + l.imei).toUpperCase().includes(q));
+      html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Model</th><th>Mã chi tiết</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>Size</th><th>KV</th><th class="n">Tồn model nguồn</th><th>Shop nhận</th><th>Size</th><th>KV</th><th class="n">Tồn model nhận</th><th class="n">Tổng nhóm nhận</th><th>Loại</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>' +
+        r.slice(0, 3000).map(l => {
+          const keyLine = doneKey(l), isChecked = pendingTickSet.has(keyLine);
+          return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td><b>${esc(l.model)}</b></td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${l.ngayTon || 0}</td><td><b>${esc(formatShopLabel(l.src))}</b></td><td>${l.srcSize}</td><td>${l.srcKV}</td><td class="n">${l.srcModBefore}→${l.srcModAfter}</td><td><b>${esc(formatShopLabel(l.dst))}</b></td><td>${l.dstSize}</td><td>${l.dstKV}</td><td class="n">${l.dstModBefore}→${l.dstModAfter}</td><td class="n">${l.dstTotBefore}→${l.dstTotAfter}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
+        }).join('');
+      note = `Đã gợi ý ${r.length} lượt bổ sung theo cụm Model cho ${lowPickedShops.size} shop đã tick (mốc ≤ ${lowRes.thresh}). Tick chọn ở cột cuối rồi bấm Hoàn thành để cập nhật sang Theo dõi tồn shop.`;
     }
   } else if (tab === 'tk') {
     const n = $('fNhom').value, q = $('fQ').value.trim().toUpperCase();
@@ -1702,6 +1863,20 @@ $('bHigh').onclick = () => { if (result) runHighFilter(); };
 ['iHighQ', 'iHighMin', 'iLowMax'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('bHigh').click(); }));
 ['iHighOp', 'iSoCol', 'iLowOp', 'cDrainSrc'].forEach(id => $(id).onchange = () => { if (highRes) runHighFilter(); });
 ['iSrcKv', 'iDstKv'].forEach(id => $(id).onchange = () => { syncQuickRouteDropdown(); if (highRes) runHighFilter(); });
+
+$('bLowScan').onclick = () => { lowRes = null; renderLowShopChips(); render(); };
+$('bLowSuggest').onclick = () => { lowRes = suggestLowStockReplenish(); render(); };
+$('bLowPickAll').onclick = () => { getLowStockShops().forEach(s => lowPickedShops.add(s.shop)); renderLowShopChips(); if (!lowRes) render(); };
+$('bLowClearAll').onclick = () => { lowPickedShops.clear(); lowRes = null; renderLowShopChips(); render(); };
+$('iLowThresh').onchange = () => { lowRes = null; renderLowShopChips(); if (tab === 'low') render(); };
+$('iLowDstKv').onchange = () => { lowRes = null; renderLowShopChips(); if (tab === 'low') render(); };
+$('lowShopChips').addEventListener('change', e => {
+  const cb = e.target.closest('input.low-shop-cb'); if (!cb) return;
+  const sh = cb.dataset.shop;
+  if (cb.checked) lowPickedShops.add(sh); else lowPickedShops.delete(sh);
+  cb.parentElement.classList.toggle('sel', cb.checked);
+  if (!lowRes && tab === 'low') render();
+});
 
 function applyPairCheckbox(cb, checked) {
   let items = [];
@@ -2286,7 +2461,7 @@ $('bExportViewXlsx').onclick = () => {
   if (aoa.length <= 1) { $('msg').textContent = 'Bảng hiện tại không có dòng dữ liệu nào để xuất.'; return; }
   const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = aoa[0].map((_, ci) => ({ wch: Math.min(48, Math.max(10, ...aoa.slice(0, 200).map(row => String(row[ci] ?? '').length + 3))) }));
-  const tabNames = { list: 'DS_YCDC', turn: 'VONG_QUAY_TON', high: 'TON_NHIEU_MODEL', shop: 'DE_XUAT_SHOP', nhom: 'TONG_HOP_NHOM', pair: 'GOM_CHUYEN', ton: 'THEO_DOI_TON', anom: 'TON_BAT_THUONG', bal: 'CAN_DOI_SIZE' };
+  const tabNames = { list: 'DS_YCDC', turn: 'VONG_QUAY_TON', high: 'TON_NHIEU_MODEL', shop: 'DE_XUAT_SHOP', nhom: 'TONG_HOP_NHOM', pair: 'GOM_CHUYEN', ton: 'THEO_DOI_TON', low: 'BO_SUNG_TON_THAP', anom: 'TON_BAT_THUONG', bal: 'CAN_DOI_SIZE' };
   const sName = tabNames[tab] || 'DU_LIEU';
   XLSX.utils.book_append_sheet(wb, ws, sName);
   const headers = aoa[0].map(h => String(h).toUpperCase()), dstIdx = headers.findIndex(h => h === 'SHOP NHẬN');
