@@ -23,7 +23,7 @@ html[data-theme="dark"]{--bg:#161614;--card:#1f1f1d;--ink:#ecebe6;--mut:#a09f98;
 .combo-item:hover,.combo-item.active{background:var(--acc2);color:var(--acc);font-weight:600}
 .th-resizer{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize;user-select:none;background:transparent}
 .th-resizer:hover,.th-resizing{background:var(--acc)}
-.tr-resizer{position:absolute;left:0;right:0;bottom:-2px;height:5px;cursor:row-resize;user-select:none;background:transparent;z-index:5}
+.tr-resizer{position:absolute;left:0;right:0;bottom:-2px;height:6px;cursor:row-resize;user-select:none;background:transparent;z-index:5}
 .tr-resizer:hover,.tr-resizing{background:var(--acc)}
 body.is-row-resizing{cursor:row-resize!important;user-select:none!important}
 td.has-row-resizer{position:relative}
@@ -240,7 +240,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   <div class="tw-bar" id="twBar" hidden>
     <button type="button" class="mini sec" id="bTblResetSize">Mặc định</button>
     <button type="button" class="mini sec" id="bToggleWrap" title="Bật/tắt xuống dòng khi cột hẹp">Xuống dòng: Tắt</button>
-    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (cột đầu tiên) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
+    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (ở bất kỳ cột nào) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
   </div>
   <div class="tw" id="twBox"><table id="tbl"></table></div>
   <div id="barDone" class="row" style="margin-top:10px;align-items:center;justify-content:space-between" hidden>
@@ -1467,7 +1467,7 @@ function render() {
   $('fMode').hidden = tab !== 'ton';
   $('pShop').hidden = tab !== 'shop'; $('pHigh').hidden = tab !== 'high'; $('pTurn').hidden = tab !== 'turn'; $('pAnom').hidden = tab !== 'anom';
   if (tab === 'shop' || tab === 'high' || tab === 'turn' || tab === 'anom') $('fKV').hidden = true;
-  $('barDone').hidden = tab !== 'list' && tab !== 'high' && !(tab === 'turn' && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair' || $('iTurnMode').value === 'stock'));
+  $('barDone').hidden = tab !== 'list' && tab !== 'high' && tab !== 'shop' && !(tab === 'turn' && ($('iTurnMode').value === 'ycdc' || $('iTurnMode').value === 'ycdc_pair' || $('iTurnMode').value === 'stock'));
   if (tab === 'list') {
     const r = filtered(result.lines, {kv: route, txt: l => formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.ten + ' ' + l.imei});
     html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Shop nhận</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Loại</th><th class="n">Tối đa nhận</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
@@ -1493,8 +1493,12 @@ function render() {
       const all = $('cAll').checked, n = $('fNhom').value, q = $('fQ').value.trim().toUpperCase();
       const r = shopRes.rows.filter(x => (all || x.status === 'Đề xuất' || x.status === 'Vượt mức chuẩn size') && (!n || x.nhom === n) && (!q || (x.ten + ' ' + formatShopLabel(x.src) + ' ' + x.imei).toUpperCase().includes(q)));
       const cls = s => s === 'Đề xuất' ? 'p-ok' : s === 'Vượt mức chuẩn size' ? 'p-w' : 'p-b';
-      html = '<tr><th class="n">#</th><th>Nhóm hàng</th><th>Tên hàng chưa có</th><th>Trạng thái</th><th class="n">Tồn nhóm shop</th><th class="n">Mức chuẩn nhóm</th><th>Shop nguồn đề xuất</th><th>Size</th><th>KV</th><th class="n">Tồn nguồn</th><th class="n">Số shop nguồn khả dụng</th><th>IMEI gợi ý</th><th class="n">Tồn cục bộ</th><th class="n">Tổng máy model</th><th class="n">Số shop đang có</th><th>Trong YCĐC tổng</th></tr>' +
-        r.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td>${esc(x.nhom)}</td><td>${esc(x.ten)}</td><td><span class="pill ${cls(x.status)}">${esc(x.status)}</span></td><td class="n">${x.nhomCur}</td><td class="n">${fmt(x.nhomTarget)}</td><td>${esc(x.src ? formatShopLabel(x.src) : '')}</td><td>${x.srcSize}</td><td>${x.srcKV}</td><td class="n">${x.srcStock || ''}</td><td class="n">${x.nSrc || ''}</td><td>${esc(x.imei)}</td><td class="n">${(x.ngayTon == null || String(x.ngayTon).trim() === '') ? 0 : x.ngayTon}</td><td class="n">${x.modelTot}</td><td class="n">${x.holders}</td><td>${x.inPlan ? 'Có' : ''}</td></tr>`).join('');
+      html = '<tr><th class="n">#</th><th>Nhóm hàng</th><th>Tên hàng chưa có</th><th>Trạng thái</th><th class="n">Tồn nhóm shop</th><th class="n">Mức chuẩn nhóm</th><th>Shop nguồn đề xuất</th><th>Size</th><th>KV</th><th class="n">Tồn nguồn</th><th class="n">Số shop nguồn khả dụng</th><th>IMEI gợi ý</th><th class="n">Tồn cục bộ</th><th class="n">Tổng máy model</th><th class="n">Số shop đang có</th><th>Trong YCĐC tổng</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
+        r.slice(0, 3000).map((x, i) => {
+          const lineObj = { ten: x.ten, imei: x.imei || '', src: x.src || '', dst: shopRes.shop };
+          const keyLine = doneKey(lineObj), isChecked = pendingTickSet.has(keyLine), canTick = !!x.src;
+          return `<tr><td class="n">${i + 1}</td><td>${esc(x.nhom)}</td><td>${esc(x.ten)}</td><td><span class="pill ${cls(x.status)}">${esc(x.status)}</span></td><td class="n">${x.nhomCur}</td><td class="n">${fmt(x.nhomTarget)}</td><td>${esc(x.src ? formatShopLabel(x.src) : '')}</td><td>${x.srcSize}</td><td>${x.srcKV}</td><td class="n">${x.srcStock || ''}</td><td class="n">${x.nSrc || ''}</td><td>${esc(x.imei)}</td><td class="n">${(x.ngayTon == null || String(x.ngayTon).trim() === '') ? 0 : x.ngayTon}</td><td class="n">${x.modelTot}</td><td class="n">${x.holders}</td><td>${x.inPlan ? 'Có' : ''}</td><td style="text-align:center">${canTick ? `<input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(x.nhom)}" data-src="${esc(x.src)}" data-dst="${esc(shopRes.shop)}" data-ten="${esc(x.ten)}" data-imei="${esc(x.imei || '')}" ${isChecked ? 'checked' : ''}>` : ''}</td></tr>`;
+        }).join('');
       const c = s => shopRes.rows.filter(x => x.status === s).length;
       note = `${formatShopLabel(shopRes.shop)} (size ${shopRes.size}): ${c('Đề xuất')} model đề xuất · ${c('Vượt mức chuẩn size')} model vượt mức chuẩn size · ${c('Chưa có nguồn (không shop nào tồn > 1)')} model chưa có nguồn.`;
     }
@@ -2133,14 +2137,14 @@ function applyRowHeights() {
     const h = customRowHeights[rowKeyOf(row, rIdx)];
     if (h) { row.style.height = h + 'px'; row.classList.toggle('row-tall', h > 44); }
     else { row.style.height = ''; row.classList.remove('row-tall'); }
-    const firstTd = row.cells[0];
-    if (firstTd) {
-      firstTd.classList.add('has-row-resizer');
-      if (!firstTd.querySelector('.tr-resizer')) {
+    for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
+      const td = row.cells[cIdx];
+      td.classList.add('has-row-resizer');
+      if (!td.querySelector('.tr-resizer')) {
         const rz = document.createElement('span');
         rz.className = 'tr-resizer';
         rz.title = 'Kéo biên dưới để chỉnh chiều cao dòng · Nháy đúp để về mặc định';
-        firstTd.appendChild(rz);
+        td.appendChild(rz);
       }
     }
   }
