@@ -265,7 +265,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   <div class="tw-bar" id="twBar" hidden>
     <button type="button" class="mini sec" id="bTblResetSize">Mặc định</button>
     <button type="button" class="mini sec" id="bToggleWrap" title="Bật/tắt xuống dòng khi cột hẹp">Xuống dòng: Tắt</button>
-    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (ở bất kỳ cột nào) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
+    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (300 dòng đầu) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
   </div>
   <div class="tw" id="twBox"><table id="tbl"></table></div>
   <div id="barDone" class="row" style="margin-top:10px;align-items:center;justify-content:space-between" hidden>
@@ -1023,19 +1023,19 @@ function recompute() {
   lastCfg = cfg; result = YCDC.run(rows, sizes, cfg);
   if (shopRes && shopRes.shop) shopRes = YCDC.forShop(rows, sizes, lastCfg, shopRes.shop);
   modelRes = modelTens ? YCDC.bestForIncoming(rows, sizes, lastCfg, modelTens) : null;
-  if (highRes) runHighFilter();
+  if (highRes && tab === 'high') runHighFilter();
   $('dlShop').innerHTML = Object.keys(sizes).sort().map(s => `<option value="${esc(formatShopLabel(s))}">`).join('');
   const cleanMods = [...new Set(Object.keys(result.state.modelInfo).map(extractModelName).filter(Boolean))].sort();
   $('dlModelClean').innerHTML = cleanMods.map(m => `<option value="${esc(m)}">`).join('');
 
-  if (turnYcdcRes) runTurnYcdc();
+  if (turnYcdcRes && tab === 'turn') runTurnYcdc();
   const nh = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]), cur = $('fNhom').value;
   $('fNhom').innerHTML = '<option value="">Tất cả nhóm hàng</option>' + nh.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
   if (tab === 'low') renderLowShopChips();
   renderKpis(); render(); $('res').hidden = false; $('twBar').hidden = false; $('bCopy').disabled = false; $('bExportViewXlsx').disabled = false; $('bAuditData').disabled = false; $('bRun').disabled = false;
   $('bDl').hidden = !dl; $('bDl').disabled = !dl;
   const ex = Object.values(result.excluded).reduce((a, b) => a + b, 0);
-  const anomAlerts = detectAbnormalStock(Number($('iAnomDays').value) || 3, Number($('iAnomMinQty').value) || 3, $('iAnomScope').value, $('iAnomGroup').value);
+  const anomAlerts = (tab === 'anom') ? detectAbnormalStock(Number($('iAnomDays').value) || 3, Number($('iAnomMinQty').value) || 3, $('iAnomScope').value, $('iAnomGroup').value) : [];
   const anomTxt = anomAlerts.length ? ` ⚠ CẢNH BÁO TỒN BẤT THƯỜNG: ${anomAlerts.length} dòng shop nhỏ/Tỉnh tồn cao nhưng ngày tồn < ${Number($('iAnomDays').value) || 3} ngày (xem tab "Tồn cao bất thường").` : '';
   $('msg').textContent = `Đã loại ${ex} IMEI ở ${Object.keys(result.excluded).length} kho không có trong danh sách size (kho mượn…).` + anomTxt +
     (cfg.tickets.length ? ` Đã áp ${result.tickets.applied} phiếu đóng hôm nay vào tồn` + (result.tickets.skipped ? ` (${result.tickets.skipped} phiếu không còn khớp IMEI tại shop nguồn — dữ liệu mới có thể đã phản ánh).` : '.') : '');
@@ -1058,8 +1058,7 @@ function renderKpis() {
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); tab = b.dataset.t;
-  if (tab === 'high' && rows) runHighFilter();
-  else if (tab === 'low' && rows) { renderLowShopChips(); render(); }
+  if (tab === 'low' && rows) { renderLowShopChips(); render(); }
   else render();
 });
 ['fKV', 'fQ', 'fMode', 'fSz', 'fArea'].forEach(id => $(id).oninput = render);
@@ -2354,14 +2353,16 @@ function autoFitColumn(colIdx) {
 
 function applyRowHeights() {
   const T = $('tbl'); if (!T || !T.rows.length) return;
+  const maxResizerRows = Math.min(T.rows.length, 301);
   for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
     const row = T.rows[rIdx];
     const h = customRowHeights[rowKeyOf(row, rIdx)];
     if (h) { row.style.height = h + 'px'; row.classList.toggle('row-tall', h > 44); }
     else { row.style.height = ''; row.classList.remove('row-tall'); }
+    if (rIdx >= maxResizerRows) continue;
     for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
       const td = row.cells[cIdx];
-      td.classList.add('has-row-resizer');
+      if (!td.classList.contains('has-row-resizer')) td.classList.add('has-row-resizer');
       if (!td.querySelector('.tr-resizer')) {
         const rz = document.createElement('span');
         rz.className = 'tr-resizer';
@@ -2376,39 +2377,44 @@ function applyCustomColWidths() {
   const T = $('tbl'); if (!T || !T.rows.length) return;
   const head = T.rows[0], colCnt = head.cells.length;
   const freezeCnt = colCnt >= 7 ? 2 : (colCnt >= 5 ? 1 : 0);
+  const widths = [];
 
-  [...head.cells].forEach((th, idx) => {
+  for (let idx = 0; idx < colCnt; idx++) {
+    const th = head.cells[idx];
     if (!th.querySelector('.th-resizer')) {
       const rz = document.createElement('span');
       rz.className = 'th-resizer';
       rz.title = 'Kéo ngang để chỉnh độ rộng · Nháy đúp để tự vừa khít chữ';
       th.appendChild(rz);
     }
-    const w = customColWidths[tab + '|' + idx];
-    th.style.width = th.style.minWidth = th.style.maxWidth = w ? w + 'px' : '';
+    const w = customColWidths[tab + '|' + idx] || 0;
+    widths[idx] = w;
+    if (w) th.style.width = th.style.minWidth = th.style.maxWidth = w + 'px';
+    else th.style.width = th.style.minWidth = th.style.maxWidth = '';
     th.classList.remove('freeze-col'); th.style.left = '';
-  });
+  }
 
   const leftOffsets = []; let accLeft = 0;
   for (let i = 0; i < freezeCnt; i++) {
     leftOffsets[i] = accLeft;
     const th = head.cells[i];
-    if (th) { th.classList.add('freeze-col'); th.style.left = accLeft + 'px'; accLeft += Math.round(th.getBoundingClientRect().width); }
+    if (th) { th.classList.add('freeze-col'); th.style.left = accLeft + 'px'; accLeft += Math.round(th.offsetWidth); }
   }
 
+  const hasAnyWidth = widths.some(Boolean);
+  if (!hasAnyWidth && !freezeCnt) return;
+
   for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
-    const row = T.rows[rIdx];
-    for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
-      const td = row.cells[cIdx], w = customColWidths[tab + '|' + cIdx];
+    const cells = T.rows[rIdx].cells;
+    for (let cIdx = 0; cIdx < cells.length; cIdx++) {
+      const td = cells[cIdx], w = widths[cIdx];
       if (w) {
         td.style.width = td.style.minWidth = td.style.maxWidth = w + 'px';
         td.style.overflow = 'hidden'; td.style.textOverflow = 'ellipsis';
-        if (!td.title && td.textContent.trim()) td.title = td.textContent.trim();
-      } else {
-        td.style.width = td.style.minWidth = td.style.maxWidth = td.style.overflow = td.style.textOverflow = '';
       }
-      if (cIdx < freezeCnt && leftOffsets[cIdx] != null) { td.classList.add('freeze-col'); td.style.left = leftOffsets[cIdx] + 'px'; }
-      else { td.classList.remove('freeze-col'); td.style.left = ''; }
+      if (cIdx < freezeCnt && leftOffsets[cIdx] != null) {
+        td.classList.add('freeze-col'); td.style.left = leftOffsets[cIdx] + 'px';
+      }
     }
   }
 }
