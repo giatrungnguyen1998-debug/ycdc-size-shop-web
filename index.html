@@ -84,7 +84,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 .ms-btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 26px 6px 10px;font:inherit;cursor:pointer;min-width:170px;max-width:260px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;position:relative}
 .ms-btn:hover{border-color:var(--acc)}
 .ms-btn::after{content:'▼';position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--mut)}
-.ms-menu{position:fixed;z-index:9999;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.22);min-width:220px;max-height:320px;display:flex;flex-direction:column;overflow:hidden}
+.ms-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:9999;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.22);min-width:220px;max-height:320px;display:flex;flex-direction:column;overflow:hidden}
 .ms-actions{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--bg)}
 .ms-actions button{padding:3px 8px;font-size:11.5px;border-radius:6px}
 .ms-list{overflow-y:auto;padding:4px 0;max-height:260px}
@@ -894,9 +894,7 @@ function triggerNhomChange() {
     if (activeMs) { closeMs(); return; }
     const menu = document.createElement('div');
     menu.className = 'ms-menu';
-    const rect = btn.getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 250)) + 'px';
-    menu.style.top = (rect.bottom + 4) + 'px';
+
     const listHtml = allNhomsCache.length
       ? allNhomsCache.map(n => `<label class="ms-item"><input type="checkbox" value="${esc(n)}" ${selectedNhoms.has(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')
       : '<div style="padding:10px" class="note">Chưa có dữ liệu nhóm hàng</div>';
@@ -927,7 +925,7 @@ function triggerNhomChange() {
       else selectedNhoms.delete(cb.value);
       updateNhomBtn();
     });
-    document.body.appendChild(menu);
+    ($('fNhomWrap') || btn.parentElement || document.body).appendChild(menu);
     activeMs = menu;
   });
 })();
