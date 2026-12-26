@@ -79,6 +79,20 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 .low-picker-tbl tr{cursor:pointer}
 .low-picker-tbl tr:hover td{background:var(--acc2)}
 .low-picker-tbl input[type=checkbox]{cursor:pointer;accent-color:var(--acc)}
+
+.ms-wrap{position:relative;display:inline-flex;align-items:center}
+.ms-btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 26px 6px 10px;font:inherit;cursor:pointer;min-width:170px;max-width:260px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;position:relative}
+.ms-btn:hover{border-color:var(--acc)}
+.ms-btn::after{content:'▼';position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--mut)}
+.ms-menu{position:fixed;z-index:9999;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.22);min-width:220px;max-height:320px;display:flex;flex-direction:column;overflow:hidden}
+.ms-actions{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--bg)}
+.ms-actions button{padding:3px 8px;font-size:11.5px;border-radius:6px}
+.ms-list{overflow-y:auto;padding:4px 0;max-height:260px}
+.ms-item{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:12.5px;cursor:pointer;color:var(--ink);user-select:none}
+.ms-item:hover{background:var(--acc2)}
+.ms-item input[type=checkbox]{margin:0;accent-color:var(--acc);cursor:pointer}
+.ms-item span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 </style>
 </head>
 <body>
@@ -255,7 +269,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   </div>
   <datalist id="dlShop"></datalist><datalist id="dlModel"></datalist><datalist id="dlModelClean"></datalist>
   <div class="filters" id="flt">
-    <select id="fNhom"><option value="">Tất cả nhóm hàng</option></select>
+    <div class="ms-wrap" id="fNhomWrap"><button type="button" class="ms-btn" id="fNhomBtn" title="Tick chọn 1 hoặc nhiều nhóm hàng">Tất cả nhóm hàng</button></div><select id="fNhom" hidden><option value="">Tất cả nhóm hàng</option></select>
     <select id="fKV"><option value="">Mọi tuyến</option><option>HCM → HCM</option><option>Tỉnh → HCM</option><option>HCM → Tỉnh</option><option>Tỉnh → Tỉnh</option></select>
     <select id="fMode" hidden><option value="before">Tồn hiện tại (trước chuyển)</option><option value="after">Tồn dự kiến sau ĐC</option><option value="delta">Chênh lệch sau − trước</option></select>
     <select id="fSz" hidden><option value="">Mọi size</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
@@ -265,7 +279,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
   <div class="tw-bar" id="twBar" hidden>
     <button type="button" class="mini sec" id="bTblResetSize">Mặc định</button>
     <button type="button" class="mini sec" id="bToggleWrap" title="Bật/tắt xuống dòng khi cột hẹp">Xuống dòng: Tắt</button>
-    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (300 dòng đầu) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
+    <span class="hint">Kéo góc khung bảng để chỉnh ngang/dọc · Kéo biên cột để chỉnh độ rộng · Kéo biên dưới dòng (ở bất kỳ cột nào) để chỉnh chiều cao · Nháy đúp biên để tự vừa khít.</span>
   </div>
   <div class="tw" id="twBox"><table id="tbl"></table></div>
   <div id="barDone" class="row" style="margin-top:10px;align-items:center;justify-content:space-between" hidden>
@@ -671,7 +685,7 @@ function normalizeShopKey(raw, canonicalSet = null) {
     const rawTerms = String(qStr || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
     const terms = rawTerms.map(t => t.split(/\s+/).filter(Boolean));
     const hasModelQuery = terms.length > 0;
-    const nhomSel = String(nhomFilter || '').trim().toUpperCase();
+    const nhomSel = nhomFilter;
     const srcKv = String(srcKvFilter || '').trim();
     const dstKv = String(dstKvFilter || '').trim();
     const allowDrain = !!drainSrc;
@@ -686,7 +700,7 @@ function normalizeShopKey(raw, canonicalSet = null) {
     const passDst = n => lowOp === 'lte' ? n <= maxVal : n < maxVal;
 
     const matchedModels = Object.values(st.modelInfo)
-      .filter(m => (!nhomSel || m.nhom === nhomSel) && matchTen(m.ten))
+      .filter(m => matchNhom(m.nhom, nhomSel) && matchTen(m.ten))
       .sort((a, b) => b.tot - a.tot || a.ten.localeCompare(b.ten));
     const matchedTenSet = new Set(matchedModels.map(m => m.ten));
 
@@ -818,6 +832,106 @@ const pct = n => n == null ? '' : (n * 100).toLocaleString('vi-VN', {maximumFrac
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm = s => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 const key = s => norm(s).toUpperCase();
+const selectedNhoms = new Set();
+let allNhomsCache = [];
+function getSelNhomSet() { return selectedNhoms.size ? selectedNhoms : null; }
+function getSelNhomArr() { return [...selectedNhoms]; }
+function getSelNhomLabel() {
+  if (!selectedNhoms.size) return 'Tất cả nhóm hàng';
+  const arr = [...selectedNhoms];
+  if (arr.length === 1) return arr[0];
+  return `${arr.length} nhóm: ${arr.slice(0, 2).join(', ')}${arr.length > 2 ? '…' : ''}`;
+}
+function matchNhom(nh, filterVal) {
+  if (filterVal instanceof Set) return !filterVal.size || filterVal.has(String(nh || '').trim().toUpperCase());
+  if (Array.isArray(filterVal)) return !filterVal.length || filterVal.includes(String(nh || '').trim().toUpperCase());
+  const s = String(filterVal || '').trim().toUpperCase();
+  if (!s) return true;
+  const parts = s.split(',').map(x => x.trim()).filter(Boolean);
+  return !parts.length || parts.includes(String(nh || '').trim().toUpperCase());
+}
+function matchNhomAny(nhStr, filterVal) {
+  if (!filterVal || (filterVal instanceof Set && !filterVal.size) || (Array.isArray(filterVal) && !filterVal.length)) return true;
+  const parts = String(nhStr || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+  return parts.some(p => matchNhom(p, filterVal));
+}
+function updateNhomBtn() {
+  const btn = $('fNhomBtn');
+  if (btn) {
+    const lbl = getSelNhomLabel();
+    btn.textContent = lbl;
+    btn.title = selectedNhoms.size ? [...selectedNhoms].join(', ') : 'Tất cả nhóm hàng (bấm để tick chọn nhiều nhóm)';
+  }
+  const sel = $('fNhom');
+  if (sel) {
+    if (selectedNhoms.size === 1) sel.value = [...selectedNhoms][0];
+    else sel.value = '';
+  }
+}
+function triggerNhomChange() {
+  updateNhomBtn();
+  if (window.saveSessionSnapshot) window.saveSessionSnapshot();
+  if (tab === 'high' && rows) runHighFilter();
+  else if (tab === 'turn' && rows) {
+    const m = $('iTurnMode').value;
+    if (m === 'ycdc' || m === 'ycdc_pair' || m === 'stock') runTurnYcdc();
+    else render();
+  }
+  else if (tab === 'low' && rows) { lowRes = null; renderLowShopChips(); render(); }
+  else if (result) render();
+}
+(function wireMultiSelectNhom() {
+  let activeMs = null;
+  const closeMs = () => { if (activeMs) { activeMs.remove(); activeMs = null; } };
+  document.addEventListener('click', e => {
+    if (activeMs && !activeMs.contains(e.target) && !e.target.closest('#fNhomWrap')) closeMs();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMs(); });
+  const btn = $('fNhomBtn');
+  if (!btn) return;
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (activeMs) { closeMs(); return; }
+    const menu = document.createElement('div');
+    menu.className = 'ms-menu';
+    const rect = btn.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 250)) + 'px';
+    menu.style.top = (rect.bottom + 4) + 'px';
+    const listHtml = allNhomsCache.length
+      ? allNhomsCache.map(n => `<label class="ms-item"><input type="checkbox" value="${esc(n)}" ${selectedNhoms.has(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')
+      : '<div style="padding:10px" class="note">Chưa có dữ liệu nhóm hàng</div>';
+    menu.innerHTML = `<div class="ms-actions">
+        <button type="button" class="mini sec" data-ms="all">Chọn tất cả</button>
+        <button type="button" class="mini ghost" data-ms="none">Bỏ chọn (Tất cả)</button>
+        <button type="button" class="mini" data-ms="apply" style="margin-left:auto">Áp dụng</button>
+      </div>
+      <div class="ms-list">${listHtml}</div>`;
+    menu.addEventListener('click', ev => {
+      const act = ev.target.closest('button[data-ms]');
+      if (!act) return;
+      if (act.dataset.ms === 'all') {
+        allNhomsCache.forEach(n => selectedNhoms.add(n));
+        menu.querySelectorAll('input[type=checkbox]').forEach(cb => cb.checked = true);
+      } else if (act.dataset.ms === 'none') {
+        selectedNhoms.clear();
+        menu.querySelectorAll('input[type=checkbox]').forEach(cb => cb.checked = false);
+      } else if (act.dataset.ms === 'apply') {
+        closeMs();
+        triggerNhomChange();
+      }
+    });
+    menu.addEventListener('change', ev => {
+      const cb = ev.target.closest('input[type=checkbox]');
+      if (!cb) return;
+      if (cb.checked) selectedNhoms.add(cb.value);
+      else selectedNhoms.delete(cb.value);
+      updateNhomBtn();
+    });
+    document.body.appendChild(menu);
+    activeMs = menu;
+  });
+})();
+
 
 function wireDrop(d, f, cb) {
   d.onclick = () => f.click();
@@ -1023,14 +1137,17 @@ function recompute() {
   lastCfg = cfg; result = YCDC.run(rows, sizes, cfg);
   if (shopRes && shopRes.shop) shopRes = YCDC.forShop(rows, sizes, lastCfg, shopRes.shop);
   modelRes = modelTens ? YCDC.bestForIncoming(rows, sizes, lastCfg, modelTens) : null;
-  if (highRes && tab === 'high') runHighFilter();
+  if (highRes) runHighFilter();
   $('dlShop').innerHTML = Object.keys(sizes).sort().map(s => `<option value="${esc(formatShopLabel(s))}">`).join('');
   const cleanMods = [...new Set(Object.keys(result.state.modelInfo).map(extractModelName).filter(Boolean))].sort();
   $('dlModelClean').innerHTML = cleanMods.map(m => `<option value="${esc(m)}">`).join('');
 
-  if (turnYcdcRes && tab === 'turn') runTurnYcdc();
-  const nh = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]), cur = $('fNhom').value;
-  $('fNhom').innerHTML = '<option value="">Tất cả nhóm hàng</option>' + nh.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  if (turnYcdcRes) runTurnYcdc();
+  const nh = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]);
+  allNhomsCache = nh.slice();
+  [...selectedNhoms].forEach(x => { if (!nh.includes(x)) selectedNhoms.delete(x); });
+  $('fNhom').innerHTML = '<option value="">Tất cả nhóm hàng</option>' + nh.map(n => `<option>${esc(n)}</option>`).join('');
+  updateNhomBtn();
   if (tab === 'low') renderLowShopChips();
   renderKpis(); render(); $('res').hidden = false; $('twBar').hidden = false; $('bCopy').disabled = false; $('bExportViewXlsx').disabled = false; $('bAuditData').disabled = false; $('bRun').disabled = false;
   $('bDl').hidden = !dl; $('bDl').disabled = !dl;
@@ -1058,7 +1175,8 @@ function renderKpis() {
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); tab = b.dataset.t;
-  if (tab === 'low' && rows) { renderLowShopChips(); render(); }
+  if (tab === 'high' && rows) runHighFilter();
+  else if (tab === 'low' && rows) { renderLowShopChips(); render(); }
   else render();
 });
 ['fKV', 'fQ', 'fMode', 'fSz', 'fArea'].forEach(id => $(id).oninput = render);
@@ -1074,8 +1192,8 @@ $('fNhom').oninput = () => {
 };
 
 function filtered(arr, f) {
-  const n = $('fNhom').value, kv = $('fKV').value, q = $('fQ').value.trim().toUpperCase();
-  return arr.filter(x => (!n || x.nhom === n) && (!kv || f.kv(x) === kv) && (!q || f.txt(x).toUpperCase().includes(q)));
+  const nSet = getSelNhomSet(), kv = $('fKV').value, q = $('fQ').value.trim().toUpperCase();
+  return arr.filter(x => matchNhom(x.nhom, nSet) && (!kv || f.kv(x) === kv) && (!q || f.txt(x).toUpperCase().includes(q)));
 }
 const route = l => l.srcKV + ' → ' + l.dstKV;
 function pairs() {
@@ -1155,7 +1273,7 @@ function vqtBadge(clsObj, benchWeeks) {
 function turnoverData(soCol, includeBoForModel, nhomFilter) {
   const daysMap = { SO_01: 1, SO_03: 3, SO_07: 7, SO_15: 15, SO_30: 30 };
   const days = daysMap[soCol] || 30;
-  const nhomSel = String(nhomFilter || '').trim().toUpperCase();
+  const nhomSel = nhomFilter;
   const pickSo = rec => {
     if (!rec) return 0;
     const v = soCol === 'SO_01' ? rec.so01 : soCol === 'SO_03' ? rec.so03 : soCol === 'SO_07' ? rec.so07 : soCol === 'SO_15' ? rec.so15 : rec.so30;
@@ -1193,7 +1311,7 @@ function turnoverData(soCol, includeBoForModel, nhomFilter) {
       const so = pickSo(sm[ten]);
       const mod = extractModelName(ten) || ten;
       const nh = (e && e.nhom) || tenToNhom[key(ten)] || modToNhomGuess[mod] || '';
-      if (nhomSel && nh !== nhomSel) continue;
+      if (!matchNhom(nh, nhomSel)) continue;
       if (!modelNhom[mod] && nh) modelNhom[mod] = nh;
       if (q <= 0 && so <= 0) continue;
 
@@ -1269,7 +1387,7 @@ function turnoverData(soCol, includeBoForModel, nhomFilter) {
 function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, dstOp, dstMax, drainSrc, covFirst, nhomFilter, srcShopInput, srcPerson, dstPerson, priorityMode = 'vqt') {
   const base = YCDC.run(rows, sizes, Object.assign({}, lastCfg, { onlyModels: new Set() }));
   const st = base.state, cfg = base.cfg;
-  const nhomSel = String(nhomFilter || '').trim().toUpperCase();
+  const nhomSel = nhomFilter;
   const td = turnoverData(soCol, false, nhomSel);
   const sysWeeks = td.sysCls.vqtWeeks;
   const rawTerms = String(qStr || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
@@ -1305,7 +1423,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
 
   const skusByModel = {};
   for (const m of Object.values(st.modelInfo)) {
-    if (nhomSel && m.nhom !== nhomSel) continue;
+    if (!matchNhom(m.nhom, nhomSel)) continue;
     const mod = extractModelName(m.ten) || m.ten;
     if (!matchModel(mod) && !matchModel(m.ten)) continue;
     if (targetShop) {
@@ -1448,7 +1566,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
 }
 function tonData(nhomFilter) {
   const nhoms = Object.keys(result.nhomTotal).sort((a, b) => result.nhomTotal[b] - result.nhomTotal[a]);
-  const selNhom = String(nhomFilter || '').trim().toUpperCase();
+  const selNhom = nhomFilter;
   const get = arr => { const m = {}; arr.forEach(x => (m[x.shop] || (m[x.shop] = {}))[x.nhom] = x); return m; };
   const B = get(result.before), A = get(result.after), SO = {A: 0, B: 1, C: 2, D: 3};
   const shops = Object.keys(result.sizes).map(s => {
@@ -1459,7 +1577,7 @@ function tonData(nhomFilter) {
       const ready = (result.readyBy && result.readyBy[s] ? (result.readyBy[s][nh] || 0) : Math.max(0, (b ? b.n : 0) - dd));
       const x = {b: b ? b.n : 0, ready, a: a ? a.n : 0, target: (a || b || {}).target || 0, status: a ? a.status : (b ? b.status : ''), dd};
       r.c[nh] = x;
-      if (!selNhom || nh === selNhom) {
+      if (matchNhom(nh, selNhom)) {
         r.tb += x.b; r.ready += x.ready; r.dd += x.dd;
       }
     });
@@ -1472,7 +1590,7 @@ function tonData(nhomFilter) {
     if (seenDone.has(dk)) continue;
     seenDone.add(dk);
     const nh = dt.nhom || (result.state.modelInfo[dt.ten] && result.state.modelInfo[dt.ten].nhom) || '';
-    if (selNhom && nh !== selNhom) continue;
+    if (!matchNhom(nh, selNhom)) continue;
     const sObj = shops.find(x => x.shop === src); if (sObj) sObj.out++;
     const dObj = shops.find(x => x.shop === dst); if (dObj) dObj.inn++;
   }
@@ -1483,7 +1601,7 @@ function tonData(nhomFilter) {
 
 function getLowStockShops() {
   if (!result) return [];
-  const nhomSel = $('fNhom').value, thresh = Math.max(0, Number($('iLowThresh').value) || 0), dstKv = $('iLowDstKv').value;
+  const nhomSel = getSelNhomSet(), thresh = Math.max(0, Number($('iLowThresh').value) || 0), dstKv = $('iLowDstKv').value;
   const { shops } = tonData(nhomSel);
   return shops.filter(s => s.tb <= thresh && (!dstKv || s.kv === dstKv)).map(s => ({
     ...s,
@@ -1526,7 +1644,7 @@ function renderLowShopChips() {
 }
 function suggestLowStockReplenish() {
   if (!rows || !result) return [];
-  const nhomSel = $('fNhom').value.trim().toUpperCase();
+  const nhomSel = getSelNhomSet();
   const thresh = Math.max(0, Number($('iLowThresh').value) || 0);
   const srcKv = $('iLowSrcKv').value;
   const picked = [...lowPickedShops].filter(s => sizes[s]);
@@ -1534,19 +1652,19 @@ function suggestLowStockReplenish() {
   const base = YCDC.run(rows, sizes, Object.assign({}, lastCfg, { onlyModels: new Set() }));
   const st = base.state, cfg = base.cfg;
   const shopTot = s => {
-    if (nhomSel) return st.nhomTot[s][nhomSel] || 0;
+    if (nhomSel && nhomSel.size) { let tot = 0; for (const nk of nhomSel) tot += (st.nhomTot[s][nk] || 0); return tot; }
     return Object.values(st.nhomTot[s] || {}).reduce((a, v) => a + (v || 0), 0);
   };
   const modQ = {};
   for (const s of st.shops) {
     modQ[s] = {};
     for (const [ten, e] of Object.entries(st.stock[s] || {})) {
-      if (nhomSel && e.nhom !== nhomSel) continue;
+      if (!matchNhom(e.nhom, nhomSel)) continue;
       const mod = extractModelName(ten) || ten;
       modQ[s][mod] = (modQ[s][mod] || 0) + (e ? e.tot : 0);
     }
   }
-  const models = [...new Set(Object.values(st.modelInfo).filter(m => !nhomSel || m.nhom === nhomSel).map(m => extractModelName(m.ten) || m.ten))];
+  const models = [...new Set(Object.values(st.modelInfo).filter(m => matchNhom(m.nhom, nhomSel)).map(m => extractModelName(m.ten) || m.ten))];
   const lines = [];
   const dstSorted = picked.sort((a, b) => shopTot(a) - shopTot(b) || a.localeCompare(b));
   for (let guard = 0; guard < 2000; guard++) {
@@ -1563,12 +1681,12 @@ function suggestLowStockReplenish() {
           if (s === d || lowPickedShops.has(s)) return false;
           if (srcKv && (YCDC.isHCM(s) ? 'HCM' : 'Tỉnh') !== srcKv) return false;
           if ((modQ[s][mod] || 0) <= cm.dq + 1) return false;
-          const skus = Object.keys(st.stock[s] || {}).filter(t => (!nhomSel || st.stock[s][t].nhom === nhomSel) && (extractModelName(t) || t) === mod && st.stock[s][t].onhand.length > 0 && st.stock[s][t].tot - 1 >= cfg.keepMin);
+          const skus = Object.keys(st.stock[s] || {}).filter(t => matchNhom(st.stock[s][t].nhom, nhomSel) && (extractModelName(t) || t) === mod && st.stock[s][t].onhand.length > 0 && st.stock[s][t].tot - 1 >= cfg.keepMin);
           return skus.length > 0;
         }).sort((a, b) => (modQ[b][mod] || 0) - (modQ[a][mod] || 0) || shopTot(b) - shopTot(a) || a.localeCompare(b));
         if (!candSrc.length) continue;
         const s = candSrc[0];
-        const skus = Object.keys(st.stock[s] || {}).filter(t => (!nhomSel || st.stock[s][t].nhom === nhomSel) && (extractModelName(t) || t) === mod && st.stock[s][t].onhand.length > 0 && st.stock[s][t].tot - 1 >= cfg.keepMin)
+        const skus = Object.keys(st.stock[s] || {}).filter(t => matchNhom(st.stock[s][t].nhom, nhomSel) && (extractModelName(t) || t) === mod && st.stock[s][t].onhand.length > 0 && st.stock[s][t].tot - 1 >= cfg.keepMin)
           .sort((a, b) => (st.stock[s][b].onhand[0].nt || 0) - (st.stock[s][a].onhand[0].nt || 0));
         const ten = skus[0], se = st.stock[s][ten], unit = se.onhand.shift(), nh = se.nhom;
         const srcModBefore = modQ[s][mod] || 0, dstModBefore = modQ[d][mod] || 0;
@@ -1644,12 +1762,12 @@ function render() {
       }).join('');
     note = `${r.length.toLocaleString('vi-VN')} dòng` + (r.length > 3000 ? ' (hiển thị 3.000 dòng đầu, file Excel có đủ)' : '') + (doneSet.size ? ` · Đã hoàn thành ${doneSet.size} phiếu hôm nay.` : '');
   } else if (tab === 'pair') {
-    const r = filtered(pairs(), {kv: route, txt: p => formatShopLabel(p.src) + ' ' + formatShopLabel(p.dst) + ' ' + p.ten.join(' ')}).filter(p => !$('fNhom').value || p.nhom.includes($('fNhom').value));
+    const r = filtered(pairs(), {kv: route, txt: p => formatShopLabel(p.src) + ' ' + formatShopLabel(p.dst) + ' ' + p.ten.join(' ')}).filter(p => matchNhomAny(p.nhom, getSelNhomSet()));
     html = '<tr><th>Shop nguồn</th><th>Shop nhận</th><th>Tuyến</th><th class="n">Số máy</th><th>Nhóm hàng</th></tr>' +
       r.map(p => `<tr><td>${esc(formatShopLabel(p.src))}</td><td>${esc(formatShopLabel(p.dst))}</td><td>${route(p)}</td><td class="n">${p.n}</td><td>${esc(p.nhom)}</td></tr>`).join('');
     note = `${r.length} cặp shop nguồn → nhận`;
   } else if (tab === 'nhom') {
-    const r = nhomSum().filter(s => !$('fNhom').value || s.nhom === $('fNhom').value);
+    const r = nhomSum().filter(s => matchNhom(s.nhom, getSelNhomSet()));
     html = '<tr><th>Nhóm hàng</th><th class="n">Tổng tồn</th><th class="n">Lượt ĐC</th><th class="n">Phủ mới</th><th class="n">Về HCM</th><th class="n">Số tên hàng</th><th class="n">TB/shop A</th><th class="n">B</th><th class="n">C</th><th class="n">D</th><th>A≥B≥C≥D sau ĐC</th></tr>' +
       r.map(s => `<tr><td>${esc(s.nhom)}</td><td class="n">${fmt(s.tot)}</td><td class="n">${s.n}</td><td class="n">${s.moi}</td><td class="n">${s.hcm}</td><td class="n">${s.ten}</td>${s.av.map(v => `<td class="n">${fmt(v)}</td>`).join('')}<td><span class="pill ${s.ok ? 'p-ok' : 'p-b'}">${s.ok ? 'Đúng thứ tự' : 'Sai thứ tự'}</span></td></tr>`).join('');
     note = 'TB/shop = tồn bình quân mỗi shop của size đó sau điều chuyển (nhóm đặc biệt chỉ tính shop HCM).';
@@ -1657,8 +1775,8 @@ function render() {
     if (!shopRes) { html = ''; note = 'Nhập tên shop rồi bấm "Đề xuất model chưa có".'; }
     else if (shopRes.error) { html = ''; note = shopRes.error; }
     else {
-      const all = $('cAll').checked, n = $('fNhom').value, q = $('fQ').value.trim().toUpperCase();
-      const r = shopRes.rows.filter(x => (all || x.status === 'Đề xuất' || x.status === 'Vượt mức chuẩn size') && (!n || x.nhom === n) && (!q || (x.ten + ' ' + formatShopLabel(x.src) + ' ' + x.imei).toUpperCase().includes(q)));
+      const all = $('cAll').checked, n = getSelNhomSet(), q = $('fQ').value.trim().toUpperCase();
+      const r = shopRes.rows.filter(x => (all || x.status === 'Đề xuất' || x.status === 'Vượt mức chuẩn size') && matchNhom(x.nhom, n) && (!q || (x.ten + ' ' + formatShopLabel(x.src) + ' ' + x.imei).toUpperCase().includes(q)));
       const cls = s => s === 'Đề xuất' ? 'p-ok' : s === 'Vượt mức chuẩn size' ? 'p-w' : 'p-b';
       html = '<tr><th class="n">#</th><th>Nhóm hàng</th><th>Tên hàng chưa có</th><th>Trạng thái</th><th class="n">Tồn nhóm shop</th><th class="n">Mức chuẩn nhóm</th><th>Shop nguồn đề xuất</th><th>Size</th><th>KV</th><th class="n">Tồn nguồn</th><th class="n">Số shop nguồn khả dụng</th><th>IMEI gợi ý</th><th class="n">Tồn cục bộ</th><th class="n">Tổng máy model</th><th class="n">Số shop đang có</th><th>Trong YCĐC tổng</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
         r.slice(0, 3000).map((x, i) => {
@@ -1672,8 +1790,8 @@ function render() {
   } else if (tab === 'model') {
     if (!modelRes) { html = ''; note = 'Điền tên máy (mỗi dòng 1 máy) rồi bấm "Đề xuất shop nhận".'; }
     else {
-      const n = $('fNhom').value, q = $('fQ').value.trim().toUpperCase();
-      const r = modelRes.rows.filter(x => (!n || x.nhom === n) && (!q || (x.ten + ' ' + formatShopLabel(x.dst)).toUpperCase().includes(q)));
+      const n = getSelNhomSet(), q = $('fQ').value.trim().toUpperCase();
+      const r = modelRes.rows.filter(x => matchNhom(x.nhom, n) && (!q || (x.ten + ' ' + formatShopLabel(x.dst)).toUpperCase().includes(q)));
       html = '<tr><th class="n">Dòng</th><th>Tên máy</th><th>Nhóm hàng</th><th>Nguồn nhóm</th><th>Shop nhận đề xuất</th><th>Size</th><th>KV</th><th class="n">Tồn tên hàng tại shop</th><th class="n">Tồn nhóm shop</th><th class="n">Mức chuẩn nhóm</th><th class="n">Shop phù hợp khác</th><th class="n">Đã đóng phiếu hôm nay (tên này)</th><th>Xác nhận</th></tr>' +
         r.map(x => `<tr><td class="n">${x.line + 1}</td><td>${esc(x.ten)}${x.isNew ? ' <span class="pill p-w">Mới</span>' : ''}</td><td>${esc(x.nhom)}</td><td>${esc(x.nhomSrc)}</td><td>${x.dst ? '<b>' + esc(formatShopLabel(x.dst)) + '</b>' : `<span class="pill p-b">${esc(x.status)}</span>`}</td><td>${x.dstSize}</td><td>${x.dstKV}</td><td class="n">${x.dstBefore}</td><td class="n">${x.nhomCur}</td><td class="n">${x.nhomTarget == null ? '' : fmt(x.nhomTarget)}</td><td class="n">${x.dst ? x.more : ''}</td><td class="n">${x.closedToday || ''}</td><td>${x.dst ? `<button class="mini" data-act="close" data-line="${x.line}" ${canWrite ? '' : 'disabled title="Bạn chỉ có quyền xem"'}>Xác nhận đóng phiếu</button>` : ''}</td></tr>`).join('');
       const ok = modelRes.rows.filter(x => x.dst).length;
@@ -1682,11 +1800,11 @@ function render() {
   } else if (tab === 'high') {
     if (!highRes) { html = ''; note = 'Nhập model ưu tiên (VD: 14 pro max), chọn ngưỡng nguồn (Tồn >) và nhận (Tồn <) rồi bấm "Tạo gợi ý chuyển".'; }
     else {
-      const n = $('fNhom').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
+      const n = getSelNhomSet(), sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
       const hMode = (document.querySelector('input[name="rHighMode"]:checked') || {}).value || 'detail';
-      const r = highRes.lines.filter(l => (!n || l.nhom === n) && (!sz || l.srcSize === sz || l.dstSize === sz) && (!ar || l.srcKV === ar || l.dstKV === ar) && (!q || (formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.ten + ' ' + l.imei).toUpperCase().includes(q)));
+      const r = highRes.lines.filter(l => matchNhom(l.nhom, n) && (!sz || l.srcSize === sz || l.dstSize === sz) && (!ar || l.srcKV === ar || l.dstKV === ar) && (!q || (formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.ten + ' ' + l.imei).toUpperCase().includes(q)));
       const opSrcTxt = highRes.op === 'gte' ? '≥' : '>', opDstTxt = highRes.lowOp === 'lte' ? '≤' : '<';
-      const scopeLabel = (highRes.nhomSel ? `Nhóm ${highRes.nhomSel}` : 'Tất cả nhóm') + (highRes.qStr ? ` · Model "${highRes.qStr}"` : '');
+      const scopeLabel = (getSelNhomSet() ? `Nhóm ${getSelNhomArr().join(', ')}` : 'Tất cả nhóm') + (highRes.qStr ? ` · Model "${highRes.qStr}"` : '');
       const kvRouteTxt = `${highRes.srcKv || 'HCM+Tỉnh'} → ${highRes.dstKv || 'HCM+Tỉnh'}`;
       if (hMode === 'pair') {
         const P = highPairs(r), totMay = P.reduce((a, p) => a + p.n, 0);
@@ -1710,13 +1828,13 @@ function render() {
   } else if (tab === 'turn') {
     const soCol = $('iTurnSoCol').value, tMode = $('iTurnMode').value, tStatus = $('iTurnStatus').value;
     const modelQ = $('iTurnQ').value.trim().toUpperCase(), shopQ = $('iTurnShop').value.trim().toUpperCase();
-    const n = $('fNhom').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
-    const hideNhomCol = !!n;
+    const n = getSelNhomSet(), sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
+    const hideNhomCol = !!(n && n.size === 1);
     const badge = c => `<span class="pill ${c.pillCls}">${esc(c.label)}</span>`;
     const cmpBadge = vs => `<span class="pill ${vs === 'Cao hơn HT' ? 'p-ok' : vs === 'Thấp hơn HT' ? 'p-thieu' : 'p-bo'}">${esc(vs)}</span>`;
     const matchStatus = code => tStatus === 'all_inc' ? true : (!tStatus ? code !== 'bo' : code === tStatus);
     const tdBase = turnoverData(soCol, false, n);
-    const scopeLabelNhom = n ? `Nhóm ${n}` : 'Toàn hệ thống (109 shop)';
+    const scopeLabelNhom = (n && n.size) ? `Nhóm ${[...n].join(', ')}` : 'Toàn hệ thống (109 shop)';
     $('turnSysBench').innerHTML = `VQT tổng ${esc(scopeLabelNhom)}: ${badge(tdBase.sysCls)} (Tồn ${fmt(tdBase.sysTotStock)} / Bán ${fmt(tdBase.sysTotSales)})`;
     if (!soRows || !soRows.length) note = '⚠ Chưa nạp file SO (mục 3 ở trên) — số bán hiện bằng 0.';
     if (tMode === 'ycdc' || tMode === 'ycdc_pair' || tMode === 'stock') {
@@ -1726,7 +1844,7 @@ function render() {
       if ($('iTurnShop').value.trim() && !turnYcdcRes.targetShop) { html = ''; note = 'Không tìm thấy shop nhận khớp.'; }
       else if ($('iTurnSrcShop').value.trim() && !turnYcdcRes.targetSrcShop) { html = ''; note = 'Không tìm thấy shop nguồn khớp.'; }
       else {
-        const r = turnYcdcRes.lines.filter(l => (!n || l.nhom === n) && (!sz || l.srcSize === sz || l.dstSize === sz) && (!ar || l.srcKV === ar || l.dstKV === ar) && (!q || (formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.model + ' ' + l.ten + ' ' + l.imei).toUpperCase().includes(q)));
+        const r = turnYcdcRes.lines.filter(l => matchNhom(l.nhom, n) && (!sz || l.srcSize === sz || l.dstSize === sz) && (!ar || l.srcKV === ar || l.dstKV === ar) && (!q || (formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.model + ' ' + l.ten + ' ' + l.imei).toUpperCase().includes(q)));
         if (tMode === 'ycdc_pair') {
           const P = highPairs(r), totMay = P.reduce((a, p) => a + p.n, 0);
           html = `<tr><th class="n">STT</th><th>Shop nguồn</th><th>KV nguồn</th><th>Size</th><th>Shop nhận</th><th>KV nhận</th><th>Size</th><th>Tuyến</th><th class="n">Tổng số máy</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Chi tiết mã chuyển</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>` +
@@ -1757,7 +1875,7 @@ function render() {
         `<tr class="tot"><td></td><td><b>Tổng / TB (${r.length} shop)</b></td><td></td><td></td><td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td></tr>` +
         r.map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(x.shop))}</b></td><td>${x.size}</td><td>${x.kv}</td><td class="n">${x.modelCnt}</td><td class="n">${fmt(x.totStock)}</td><td class="n">${fmt(x.totSales)}</td><td>${vqtBadge(x.cls, tdBase.sysCls.vqtWeeks)}</td><td>${cmpBadge(x.vsSys)}</td></tr>`).join('');
     } else if (tMode === 'model') {
-      const r = tdBase.modelSummary.filter(x => (!n || x.nhom === n) && (!modelQ || x.ten.toUpperCase().includes(modelQ)) && (!q || x.ten.toUpperCase().includes(q)) && matchStatus(x.cls.code));
+      const r = tdBase.modelSummary.filter(x => matchNhom(x.nhom, n) && (!modelQ || x.ten.toUpperCase().includes(modelQ)) && (!q || x.ten.toUpperCase().includes(q)) && matchStatus(x.cls.code));
       const totStk = r.reduce((a, x) => a + x.totStock, 0), totSal = r.reduce((a, x) => a + x.totSales, 0), avgCls = classifyVqt(totStk, totSal);
       html = `<tr><th class="n">STT</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Model</th><th class="n">Shop có tồn</th><th class="n">Độ phủ (%)</th><th class="n">Tổng tồn HT</th><th class="n">Tổng bán (${soCol})</th><th>VQT model HT (tuần)</th><th>Xếp hạng vs VQT HT (${esc(tdBase.sysCls.label)})</th></tr>` +
         `<tr class="tot"><td></td>${hideNhomCol ? '' : '<td></td>'}<td><b>Tổng / TB (${r.length} model)</b></td><td></td><td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td></tr>` +
@@ -1765,7 +1883,7 @@ function render() {
     } else {
       const needIncludeBo = (tStatus === 'bo' || tStatus === 'all_inc') && !!modelQ;
       const td = needIncludeBo ? turnoverData(soCol, true, n) : tdBase;
-      const r = td.detailRows.filter(x => (!n || x.nhom === n) && (!sz || x.size === sz) && (!ar || x.kv === ar) && (!modelQ || x.ten.toUpperCase().includes(modelQ)) && (!shopQ || formatShopLabel(x.shop).toUpperCase().includes(shopQ)) && matchStatus(x.cls.code) && (!q || (formatShopLabel(x.shop) + ' ' + x.ten + ' ' + x.nhom).toUpperCase().includes(q)));
+      const r = td.detailRows.filter(x => matchNhom(x.nhom, n) && (!sz || x.size === sz) && (!ar || x.kv === ar) && (!modelQ || x.ten.toUpperCase().includes(modelQ)) && (!shopQ || formatShopLabel(x.shop).toUpperCase().includes(shopQ)) && matchStatus(x.cls.code) && (!q || (formatShopLabel(x.shop) + ' ' + x.ten + ' ' + x.nhom).toUpperCase().includes(q)));
       const totStk = r.reduce((a, x) => a + x.stock, 0), totSal = r.reduce((a, x) => a + x.sales, 0), avgCls = classifyVqt(totStk, totSal);
       html = `<tr><th class="n">STT</th><th>Shop</th><th>Size</th><th>KV</th>${hideNhomCol ? '' : '<th>Nhóm hàng</th>'}<th>Model</th><th class="n">Tồn model</th><th class="n">Bán (${soCol})</th><th>Xếp loại / VQT tuần</th><th>VQT model HT</th><th class="n">Độ phủ model</th><th>VQT chung shop ${n ? '(' + esc(n) + ')' : ''}</th></tr>` +
         `<tr class="tot"><td></td><td><b>Tổng (${r.length.toLocaleString('vi-VN')} dòng)</b></td><td></td><td></td>${hideNhomCol ? '' : '<td></td>'}<td></td><td class="n"><b>${fmt(totStk)}</b></td><td class="n"><b>${fmt(totSal)}</b></td><td>${vqtBadge(avgCls, tdBase.sysCls.vqtWeeks)}</td><td></td><td></td><td></td></tr>` +
@@ -1790,8 +1908,8 @@ function render() {
       note = `Đã gợi ý ${r.length} lượt bổ sung theo cụm Model cho ${lowPickedShops.size} shop đã tick (mốc ≤ ${lowRes.thresh}). Tick chọn ở cột cuối rồi bấm Hoàn thành để cập nhật sang Theo dõi tồn shop.`;
     }
   } else if (tab === 'tk') {
-    const n = $('fNhom').value, q = $('fQ').value.trim().toUpperCase();
-    const r = tickets.filter(x => x.date === today && (!n || x.nhom === n) && (!q || (x.ten + ' ' + formatShopLabel(x.dst) + ' ' + formatShopLabel(x.src) + ' ' + x.imei).toUpperCase().includes(q))).sort((a, b) => b.at - a.at);
+    const n = getSelNhomSet(), q = $('fQ').value.trim().toUpperCase();
+    const r = tickets.filter(x => x.date === today && matchNhom(x.nhom, n) && (!q || (x.ten + ' ' + formatShopLabel(x.dst) + ' ' + formatShopLabel(x.src) + ' ' + x.imei).toUpperCase().includes(q))).sort((a, b) => b.at - a.at);
     resolveNames(r.map(x => x.by));
     const canDel = x => db && canWrite && (x.by === me || (user && user.canEdit && user.canEdit()));
     html = '<tr><th>Thời gian</th><th>Người đóng phiếu</th><th>Tên hàng</th><th>Nhóm hàng</th><th>Nguồn</th><th>Shop nhận</th><th>IMEI</th><th></th></tr>' +
@@ -1800,15 +1918,15 @@ function render() {
   } else if (tab === 'anom') {
     const dLim = Math.max(1, Number($('iAnomDays').value) || 3), qMin = Math.max(1, Number($('iAnomMinQty').value) || 3);
     const list = detectAbnormalStock(dLim, qMin, $('iAnomScope').value, $('iAnomGroup').value);
-    const n = $('fNhom').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
-    const fl = list.filter(x => (!n || x.nhom === n) && (!sz || x.size === sz) && (!ar || x.kv === ar) && (!q || (formatShopLabel(x.shop) + ' ' + x.gName + ' ' + x.skuText + ' ' + x.imeisText).toUpperCase().includes(q)));
+    const n = getSelNhomSet(), sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
+    const fl = list.filter(x => matchNhom(x.nhom, n) && (!sz || x.size === sz) && (!ar || x.kv === ar) && (!q || (formatShopLabel(x.shop) + ' ' + x.gName + ' ' + x.skuText + ' ' + x.imeisText).toUpperCase().includes(q)));
     html = `<tr><th class="n">STT</th><th>Shop</th><th>Size</th><th>KV</th><th>Nhóm hàng</th><th>Model / Mã hàng</th><th class="n">Tổng tồn</th><th class="n">SL tồn &lt; ${dLim} ngày</th><th class="n">Ngày tồn cục bộ thấp nhất</th><th>IMEI tồn &lt; ${dLim}d</th><th>Mã chi tiết</th></tr>` +
       fl.slice(0, 3000).map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(formatShopLabel(x.shop))}</b></td><td><span class="pill p-w">${x.size}</span></td><td>${x.kv}</td><td>${esc(x.nhom)}</td><td><b>${esc(x.gName)}</b></td><td class="n"><span class="pill p-b">${x.totQty}</span></td><td class="n">${x.shortDaysQty}</td><td class="n"><span class="pill p-thieu">${x.minNt} ngày</span></td><td>${esc(x.imeisText)}</td><td style="white-space:normal;min-width:240px">${esc(x.skuText)}</td></tr>`).join('');
     note = `Phát hiện ${fl.length.toLocaleString('vi-VN')} trường hợp shop nhỏ/Tỉnh tồn ≥ ${qMin} máy nhưng có ngày tồn cục bộ < ${dLim} ngày.`;
   } else if (tab === 'ton') {
-    const selNhom = $('fNhom').value;
+    const selNhom = getSelNhomSet();
     const {nhoms, shops} = tonData(selNhom), mode = $('fMode').value, sz = $('fSz').value, ar = $('fArea').value, q = $('fQ').value.trim().toUpperCase();
-    const cols = selNhom ? [] : nhoms;
+    const cols = (selNhom && selNhom.size === 1) ? [] : nhoms;
     const r = shops.filter(s => (!sz || s.size === sz) && (!ar || s.kv === ar) && (!q || formatShopLabel(s.shop).toUpperCase().includes(q)));
     const val = x => mode === 'before' ? x.b : mode === 'delta' ? x.a - x.b : x.a;
     const cls = x => mode === 'delta' ? (x.a - x.b > 0 ? 'p-ok' : x.a - x.b < 0 ? 'p-w' : '') : (x.status === 'Đạt' ? 'p-ok' : x.status === 'Thiếu' ? 'p-w' : x.status === 'Dư' ? 'p-b' : '');
@@ -1816,7 +1934,7 @@ function render() {
     html = `<tr><th>Shop</th><th>Size</th><th>KV</th><th class="n">Tồn sẵn</th><th class="n">Đi đường</th><th class="n">Tổng tồn (trước chuyển)</th><th class="n">Tổng sau ĐC</th><th class="n">Chuyển đi</th><th class="n">Nhận về</th>${cols.map(n => `<th class="n">${esc(n.replace(' CŨ', ''))}</th>`).join('')}</tr>` +
       `<tr class="tot"><td><b>Tổng ${r.length} shop</b></td><td></td><td></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.ready, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.dd, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.tb, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.ta, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.out, 0))}</b></td><td class="n"><b>${fmt(r.reduce((a, s) => a + s.inn, 0))}</b></td>${sumRow.map(v => `<td class="n"><b>${fmt(v)}</b></td>`).join('')}</tr>` +
       r.map(s => `<tr><td>${esc(formatShopLabel(s.shop))}</td><td>${s.size}</td><td>${s.kv}</td><td class="n">${s.ready}</td><td class="n">${s.dd || ''}</td><td class="n"><b>${s.tb}</b></td><td class="n">${s.ta}</td><td class="n">${s.out || 0}</td><td class="n">${s.inn || 0}</td>${cols.map(nh => { const x = s.c[nh], v = val(x); return `<td class="n" title="Mức chuẩn ${fmt(x.target)} · sẵn ${x.ready} · đi đường ${x.dd} · trước ${x.b} · sau ${x.a}${x.status ? ' · ' + x.status : ''}">${v || v === 0 && mode !== 'delta' ? `<span class="pill ${cls(x)}">${mode === 'delta' && v > 0 ? '+' : ''}${v}</span>` : ''}</td>`; }).join('')}</tr>`).join('');
-    note = (selNhom ? `Đang lọc nhóm ${selNhom} — tách riêng Tồn sẵn | Đi đường | Tổng tồn (trước chuyển). ` : 'Đang xem toàn bộ nhóm hàng (không gồm kho mượn). ') + `Chuyển đi / Nhận về chỉ đếm các dòng đã tick và bấm Hoàn thành ở mọi tab (${doneSet.size} phiếu hôm nay).`;
+    note = ((selNhom && selNhom.size) ? `Đang lọc nhóm ${[...selNhom].join(', ')} — tách riêng Tồn sẵn | Đi đường | Tổng tồn (trước chuyển). ` : 'Đang xem toàn bộ nhóm hàng (không gồm kho mượn). ') + `Chuyển đi / Nhận về chỉ đếm các dòng đã tick và bấm Hoàn thành ở mọi tab (${doneSet.size} phiếu hôm nay).`;
   } else {
     const bm = {}; result.before.forEach(x => bm[x.nhom + '|' + x.shop] = x);
     const r = filtered(result.after, {kv: () => '', txt: x => formatShopLabel(x.shop)}).sort((a, b) => b.n - a.n || a.shop.localeCompare(b.shop));
@@ -1876,7 +1994,7 @@ function syncQuickRouteDropdown() {
 }
 function runHighFilter() {
   if (!rows) return;
-  highRes = YCDC.highStock(rows, sizes, Object.assign({}, lastCfg, { soSalesMap: soSalesMap || {} }), $('iHighQ').value, $('iHighOp').value, Math.max(0, Number($('iHighMin').value) || 0), $('iLowOp').value, Math.max(0, Number($('iLowMax').value) || 0), $('iSoCol').value, $('fNhom').value, $('iSrcKv').value, $('iDstKv').value, $('cDrainSrc').checked);
+  highRes = YCDC.highStock(rows, sizes, Object.assign({}, lastCfg, { soSalesMap: soSalesMap || {} }), $('iHighQ').value, $('iHighOp').value, Math.max(0, Number($('iHighMin').value) || 0), $('iLowOp').value, Math.max(0, Number($('iLowMax').value) || 0), $('iSoCol').value, getSelNhomSet(), $('iSrcKv').value, $('iDstKv').value, $('cDrainSrc').checked);
   render(); updateDoneBarUI();
 }
 $('iQuickRoute').onchange = () => {
@@ -1980,7 +2098,7 @@ setTurnScopeMode($('iTurnScopeMode').value || 'all');
 function runTurnYcdc() {
   if (!rows || !result) return;
   saveTurnPrefs(); window._revPairSet = new Set();
-  turnYcdcRes = suggestByTurnover($('iTurnQ').value.trim(), turnScopeMode === 'shop' ? $('iTurnShop').value.trim() : '', $('iTurnSoCol').value, $('iTurnSrcKv').value, $('iTurnSrcOp').value, Math.max(0, Number($('iTurnSrcMin').value) || 0), $('iTurnDstKv').value, $('iTurnDstOp').value, Math.max(0, Number($('iTurnDstMax').value) || 0), $('cTurnDrain').checked, $('cTurnCovFirst').checked, $('fNhom').value, turnScopeMode === 'shop' ? $('iTurnSrcShop').value.trim() : '', turnScopeMode === 'person' ? $('iTurnSrcPerson').value.trim() : '', turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : '', $('iTurnMode').value === 'stock' ? 'stock' : 'vqt');
+  turnYcdcRes = suggestByTurnover($('iTurnQ').value.trim(), turnScopeMode === 'shop' ? $('iTurnShop').value.trim() : '', $('iTurnSoCol').value, $('iTurnSrcKv').value, $('iTurnSrcOp').value, Math.max(0, Number($('iTurnSrcMin').value) || 0), $('iTurnDstKv').value, $('iTurnDstOp').value, Math.max(0, Number($('iTurnDstMax').value) || 0), $('cTurnDrain').checked, $('cTurnCovFirst').checked, getSelNhomSet(), turnScopeMode === 'shop' ? $('iTurnSrcShop').value.trim() : '', turnScopeMode === 'person' ? $('iTurnSrcPerson').value.trim() : '', turnScopeMode === 'person' ? $('iTurnDstPerson').value.trim() : '', $('iTurnMode').value === 'stock' ? 'stock' : 'vqt');
   if ($('iTurnMode').value !== 'ycdc' && $('iTurnMode').value !== 'ycdc_pair' && $('iTurnMode').value !== 'stock') $('iTurnMode').value = 'ycdc';
   render(); updateDoneBarUI();
 }
@@ -2213,13 +2331,13 @@ function sheets() {
   const N = nhomSum().map(s => ({'Nhóm hàng': s.nhom, 'Tổng tồn': s.tot, 'Lượt ĐC': s.n, 'Phủ mới': s.moi, 'Về HCM': s.hcm, 'Số tên hàng': s.ten, 'TB/shop A': s.av[0] && +s.av[0].toFixed(1), 'TB/shop B': s.av[1] && +s.av[1].toFixed(1), 'TB/shop C': s.av[2] && +s.av[2].toFixed(1), 'TB/shop D': s.av[3] && +s.av[3].toFixed(1), 'Thứ tự size sau ĐC': s.ok ? 'Đúng' : 'Sai'}));
   const bm = {}; result.before.forEach(x => bm[x.nhom + '|' + x.shop] = x);
   const B = result.after.map(x => ({'Nhóm hàng': x.nhom, 'Shop': formatShopLabel(x.shop), 'Size': x.size, 'KV': x.kv, 'Mức chuẩn': +x.target.toFixed(1), 'Tồn trước': bm[x.nhom + '|' + x.shop] ? bm[x.nhom + '|' + x.shop].n : 0, 'Tồn sau': x.n, 'Lệch sau (%)': x.dev == null ? '' : +(x.dev * 100).toFixed(1), 'Trạng thái': x.status}));
-  const td = tonData($('fNhom') && $('fNhom').value);
+  const td = tonData(getSelNhomSet());
   const T = td.shops.map(s => { const o = {'Shop': formatShopLabel(s.shop), 'Size': s.size, 'KV': s.kv, 'Tồn sẵn': s.ready, 'Đi đường': s.dd, 'Tổng tồn (trước chuyển)': s.tb, 'Tổng sau ĐC': s.ta, 'Chuyển đi': s.out, 'Nhận về': s.inn}; if (!td.selNhom) td.nhoms.forEach(nh => { const x = s.c[nh]; o[nh + ' - tồn'] = x.b; o[nh + ' - chuẩn'] = +x.target.toFixed(1); o[nh + ' - sau ĐC'] = x.a; }); return o; });
   const S = shopRes && !shopRes.error && shopRes.rows ? shopRes.rows.map(x => ({'Shop nhận': formatShopLabel(shopRes.shop), 'Nhóm hàng': x.nhom, 'Tên hàng chưa có': x.ten, 'Trạng thái': x.status, 'Tồn nhóm shop': x.nhomCur, 'Mức chuẩn nhóm': +x.nhomTarget.toFixed(1), 'Shop nguồn': x.src ? formatShopLabel(x.src) : '', 'Tồn nguồn': x.srcStock, 'IMEI gợi ý': x.imei, 'Tồn cục bộ': x.ngayTon, 'Tổng máy model': x.modelTot, 'Số shop đang có': x.holders, 'Trong YCĐC tổng': x.inPlan ? 'Có' : ''})) : null;
   const M = modelRes ? modelRes.rows.map(x => ({'Dòng': x.line + 1, 'Tên máy': x.ten, 'Nhóm hàng': x.nhom, 'Shop nhận đề xuất': x.dst ? formatShopLabel(x.dst) : x.status, 'Size': x.dstSize, 'KV': x.dstKV, 'Tồn tên hàng tại shop': x.dstBefore, 'Tồn nhóm shop': x.nhomCur, 'Mức chuẩn nhóm': x.nhomTarget == null ? '' : +x.nhomTarget.toFixed(1)})) : null;
   const H = highRes ? highRes.lines.map(l => ({'STT': l.stt, 'Nhóm hàng': l.nhom, 'Tên hàng': l.ten, 'IMEI': l.imei, 'Tồn cục bộ': l.ngayTon, 'Shop nguồn': formatShopLabel(l.src), 'KV nguồn': l.srcKV, 'Size nguồn': l.srcSize, 'SO nguồn': l.srcSoVal, 'Tồn nguồn trước': l.srcBefore, 'Tồn nguồn sau': l.srcAfter, 'Shop nhận': formatShopLabel(l.dst), 'KV nhận': l.dstKV, 'Size nhận': l.dstSize, 'SO nhận': l.soVal, 'Tồn nhận trước': l.dstBefore, 'Tồn nhận sau': l.dstAfter, 'Tổng tồn shop nhận': l.shopTotAll, 'Ưu tiên nhận': l.prioTag, 'Loại': l.loai})) : null;
   const HP = highRes ? highPairs(highRes.lines).map((p, i) => ({'STT': i + 1, 'Shop nguồn': formatShopLabel(p.src), 'KV nguồn': p.srcKV, 'Size nguồn': p.srcSize, 'Shop nhận': formatShopLabel(p.dst), 'KV nhận': p.dstKV, 'Size nhận': p.dstSize, 'Tuyến': p.srcKV + ' → ' + p.dstKV, 'Tổng số máy chuyển': p.n, 'Nhóm hàng': p.nhom, 'Chi tiết model chuyển': p.detailTen})) : null;
-  const tdTurn = turnoverData(($('iTurnSoCol') && $('iTurnSoCol').value) || 'SO_30', false, $('fNhom') && $('fNhom').value);
+  const tdTurn = turnoverData(($('iTurnSoCol') && $('iTurnSoCol').value) || 'SO_30', false, getSelNhomSet());
   const VQ = tdTurn.detailRows.map((x, i) => ({'STT': i + 1, 'Shop': formatShopLabel(x.shop), 'Size': x.size, 'KV': x.kv, 'Nhóm hàng': x.nhom, 'Model': x.ten, 'Tồn model': x.stock, ['Bán (' + tdTurn.soCol + ')']: x.sales, 'Xếp loại / VQT tuần': x.cls.vqtWeeks == null ? x.cls.label : +x.cls.vqtWeeks.toFixed(1), 'VQT chung của shop': x.shopCls.vqtWeeks == null ? x.shopCls.label : +x.shopCls.vqtWeeks.toFixed(1)}));
   const VQ_YCDC = turnYcdcRes ? turnYcdcRes.lines.map(l => ({'STT': l.stt, 'Nhóm hàng': l.nhom, 'Model': l.model, 'Mã chi tiết': l.ten, 'IMEI': l.imei, 'Tồn cục bộ': l.ngayTon, 'Shop nguồn': formatShopLabel(l.src), 'KV nguồn': l.srcKV, 'Size nguồn': l.srcSize, 'VQT model nguồn': l.srcCls.vqtWeeks == null ? l.srcCls.label : +l.srcCls.vqtWeeks.toFixed(1), 'VQT chung nguồn': l.srcShopCls.vqtWeeks == null ? l.srcShopCls.label : +l.srcShopCls.vqtWeeks.toFixed(1), 'Tồn model nguồn trước': l.srcModBefore, 'Tồn model nguồn sau': l.srcModAfter, 'Shop nhận': formatShopLabel(l.dst), 'KV nhận': l.dstKV, 'Size nhận': l.dstSize, ['Bán (' + turnYcdcRes.soCol + ')']: l.dstSo, 'VQT model nhận': l.dstCls.vqtWeeks == null ? l.dstCls.label : +l.dstCls.vqtWeeks.toFixed(1), 'VQT chung nhận': l.dstShopCls.vqtWeeks == null ? l.dstShopCls.label : +l.dstShopCls.vqtWeeks.toFixed(1), 'Tồn model nhận trước': l.dstModBefore, 'Tồn model nhận sau': l.dstModAfter, 'Lý do ưu tiên': l.reason, 'Loại': l.loai})) : null;
   return {L, P, N, B, T, S, M, H, HP, VQ, VQ_YCDC};
@@ -2353,16 +2471,14 @@ function autoFitColumn(colIdx) {
 
 function applyRowHeights() {
   const T = $('tbl'); if (!T || !T.rows.length) return;
-  const maxResizerRows = Math.min(T.rows.length, 301);
   for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
     const row = T.rows[rIdx];
     const h = customRowHeights[rowKeyOf(row, rIdx)];
     if (h) { row.style.height = h + 'px'; row.classList.toggle('row-tall', h > 44); }
     else { row.style.height = ''; row.classList.remove('row-tall'); }
-    if (rIdx >= maxResizerRows) continue;
     for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
       const td = row.cells[cIdx];
-      if (!td.classList.contains('has-row-resizer')) td.classList.add('has-row-resizer');
+      td.classList.add('has-row-resizer');
       if (!td.querySelector('.tr-resizer')) {
         const rz = document.createElement('span');
         rz.className = 'tr-resizer';
@@ -2377,44 +2493,39 @@ function applyCustomColWidths() {
   const T = $('tbl'); if (!T || !T.rows.length) return;
   const head = T.rows[0], colCnt = head.cells.length;
   const freezeCnt = colCnt >= 7 ? 2 : (colCnt >= 5 ? 1 : 0);
-  const widths = [];
 
-  for (let idx = 0; idx < colCnt; idx++) {
-    const th = head.cells[idx];
+  [...head.cells].forEach((th, idx) => {
     if (!th.querySelector('.th-resizer')) {
       const rz = document.createElement('span');
       rz.className = 'th-resizer';
       rz.title = 'Kéo ngang để chỉnh độ rộng · Nháy đúp để tự vừa khít chữ';
       th.appendChild(rz);
     }
-    const w = customColWidths[tab + '|' + idx] || 0;
-    widths[idx] = w;
-    if (w) th.style.width = th.style.minWidth = th.style.maxWidth = w + 'px';
-    else th.style.width = th.style.minWidth = th.style.maxWidth = '';
+    const w = customColWidths[tab + '|' + idx];
+    th.style.width = th.style.minWidth = th.style.maxWidth = w ? w + 'px' : '';
     th.classList.remove('freeze-col'); th.style.left = '';
-  }
+  });
 
   const leftOffsets = []; let accLeft = 0;
   for (let i = 0; i < freezeCnt; i++) {
     leftOffsets[i] = accLeft;
     const th = head.cells[i];
-    if (th) { th.classList.add('freeze-col'); th.style.left = accLeft + 'px'; accLeft += Math.round(th.offsetWidth); }
+    if (th) { th.classList.add('freeze-col'); th.style.left = accLeft + 'px'; accLeft += Math.round(th.getBoundingClientRect().width); }
   }
 
-  const hasAnyWidth = widths.some(Boolean);
-  if (!hasAnyWidth && !freezeCnt) return;
-
   for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
-    const cells = T.rows[rIdx].cells;
-    for (let cIdx = 0; cIdx < cells.length; cIdx++) {
-      const td = cells[cIdx], w = widths[cIdx];
+    const row = T.rows[rIdx];
+    for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
+      const td = row.cells[cIdx], w = customColWidths[tab + '|' + cIdx];
       if (w) {
         td.style.width = td.style.minWidth = td.style.maxWidth = w + 'px';
         td.style.overflow = 'hidden'; td.style.textOverflow = 'ellipsis';
+        if (!td.title && td.textContent.trim()) td.title = td.textContent.trim();
+      } else {
+        td.style.width = td.style.minWidth = td.style.maxWidth = td.style.overflow = td.style.textOverflow = '';
       }
-      if (cIdx < freezeCnt && leftOffsets[cIdx] != null) {
-        td.classList.add('freeze-col'); td.style.left = leftOffsets[cIdx] + 'px';
-      }
+      if (cIdx < freezeCnt && leftOffsets[cIdx] != null) { td.classList.add('freeze-col'); td.style.left = leftOffsets[cIdx] + 'px'; }
+      else { td.classList.remove('freeze-col'); td.style.left = ''; }
     }
   }
 }
