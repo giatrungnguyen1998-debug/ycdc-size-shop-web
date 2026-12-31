@@ -747,7 +747,9 @@ for (let guard = 0; guard < 2500; guard++) {
       const q = s => (st.stock[s][ten] ? st.stock[s][ten].tot : 0);
       const sentCount = {};
 
-      for (let guard = 0; guard < 10000; guard++) {
+      const _tStart = performance.now();
+    for (let guard = 0; guard < 400; guard++) {
+      if (lines.length >= 3000 || (guard % 25 === 0 && performance.now() - _tStart > 400)) break;
         const candSrc = st.shops.filter(s => {
           if (!matchKv(s, srcKv)) return false;
           const metric = hasModelQuery ? famQ[s] : q(s);
@@ -1547,7 +1549,7 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
           const mSo = modSo[r][mod] || 0, cls = classifyVqt(mq, mSo);
           if (priorityMode !== 'stock') {
             if (cls.code === 'vqt' && benchWeeks != null && cls.vqtWeeks >= benchWeeks && !targetShop) return false;
-            if ((cls.code === 'phu' || cls.code === 'du') && !targetShop) return false;
+            if ((cls.code === 'phu' || cls.code === 'du') && !targetShop && benchWeeks != null) return false;
           }
           return true;
         }).map(r => {
@@ -1790,7 +1792,7 @@ function render() {
   if (tab === 'list') {
     const r = filtered(result.lines, {kv: route, txt: l => formatShopLabel(l.src) + ' ' + formatShopLabel(l.dst) + ' ' + l.ten + ' ' + l.imei});
     html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nguồn</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Shop nhận</th><th>Size</th><th class="n">Tồn trước→sau</th><th>Loại</th><th class="n">Tối đa nhận</th><th style="text-align:center"><input type="checkbox" id="chkAllRows" title="Chọn/bỏ chọn tất cả dòng đang hiển thị"></th></tr>' +
-      r.slice(0, 3000).map(l => {
+      r.slice(0, 800).map(l => {
         const keyLine = doneKey(l), isChecked = pendingTickSet.has(keyLine);
         return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${(l.ngayTon == null || String(l.ngayTon).trim() === '') ? 0 : l.ngayTon}</td><td>${esc(formatShopLabel(l.src))}</td><td>${l.srcSize}</td><td class="n">${l.srcBefore}→${l.srcAfter}</td><td>${esc(formatShopLabel(l.dst))}</td><td>${l.dstSize}</td><td class="n">${l.dstBefore}→${l.dstAfter}</td><td><span class="pill ${l.loai === 'Phủ mới' ? 'p-ok' : 'p-w'}">${l.loai}</span></td><td class="n">${l.cap}</td><td style="text-align:center"><input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="${esc(l.src)}" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}></td></tr>`;
       }).join('');
@@ -1900,7 +1902,14 @@ function render() {
         if (!r.length && turnScopeMode === 'person') {
           note = `Không có gợi ý khớp. AM nguồn (${turnYcdcRes.srcPerson || 'Tất cả'}): ${turnYcdcRes.srcPersonShops} shop | AM nhận (${turnYcdcRes.dstPerson || 'Tất cả'}): ${turnYcdcRes.dstPersonShops} shop. Thử kiểm tra lại ngưỡng nguồn/nhận hoặc ô tìm kiếm bên dưới.`;
         } else {
-          note = `${r.length.toLocaleString('vi-VN')} dòng gợi ý theo VQT.`;
+          if (!r.length) {
+            const noSo = !soRows || !soRows.length || tdBase.sysCls.vqtWeeks == null;
+            note = noSo
+              ? 'Không có dòng gợi ý: chưa có dữ liệu SO (mục 3) hoặc VQT HT chưa tính được, nên bộ lọc VQT chặn shop nhận.'
+              : 'Không có dòng gợi ý khớp điều kiện nguồn/nhận (thử nới SL nguồn/nhận hoặc bật "Rút hết tồn nguồn").';
+          } else {
+            note = `${r.length.toLocaleString('vi-VN')} dòng gợi ý theo VQT.`;
+          }
         }
       }
     } else if (tMode === 'shop') {
@@ -2530,14 +2539,14 @@ function applyRowHeights() {
     const h = customRowHeights[rowKeyOf(row, rIdx)];
     if (h) { row.style.height = h + 'px'; row.classList.toggle('row-tall', h > 44); }
     else { row.style.height = ''; row.classList.remove('row-tall'); }
-    for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
-      const td = row.cells[cIdx];
-      td.classList.add('has-row-resizer');
-      if (!td.querySelector('.tr-resizer')) {
+    if (T.rows.length <= 250 && row.cells.length) {
+      const td0 = row.cells[0];
+      td0.classList.add('has-row-resizer');
+      if (!td0.querySelector('.tr-resizer')) {
         const rz = document.createElement('span');
         rz.className = 'tr-resizer';
         rz.title = 'Kéo biên dưới để chỉnh chiều cao dòng · Nháy đúp để về mặc định';
-        td.appendChild(rz);
+        td0.appendChild(rz);
       }
     }
   }
@@ -2567,19 +2576,19 @@ function applyCustomColWidths() {
     if (th) { th.classList.add('freeze-col'); th.style.left = accLeft + 'px'; accLeft += Math.round(th.getBoundingClientRect().width); }
   }
 
-  for (let rIdx = 1; rIdx < T.rows.length; rIdx++) {
-    const row = T.rows[rIdx];
-    for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
-      const td = row.cells[cIdx], w = customColWidths[tab + '|' + cIdx];
-      if (w) {
-        td.style.width = td.style.minWidth = td.style.maxWidth = w + 'px';
-        td.style.overflow = 'hidden'; td.style.textOverflow = 'ellipsis';
-        if (!td.title && td.textContent.trim()) td.title = td.textContent.trim();
-      } else {
-        td.style.width = td.style.minWidth = td.style.maxWidth = td.style.overflow = td.style.textOverflow = '';
+  const hasAnyW = Object.keys(customColWidths).some(k => k.startsWith(tab + '|'));
+  if (hasAnyW || freezeCnt > 0) {
+    const maxR = Math.min(T.rows.length, 600);
+    for (let rIdx = 1; rIdx < maxR; rIdx++) {
+      const row = T.rows[rIdx];
+      for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
+        const td = row.cells[cIdx], w = customColWidths[tab + '|' + cIdx];
+        if (w) {
+          td.style.width = td.style.minWidth = td.style.maxWidth = w + 'px';
+          td.style.overflow = 'hidden'; td.style.textOverflow = 'ellipsis';
+        }
+        if (cIdx < freezeCnt && leftOffsets[cIdx] != null) { td.classList.add('freeze-col'); td.style.left = leftOffsets[cIdx] + 'px'; }
       }
-      if (cIdx < freezeCnt && leftOffsets[cIdx] != null) { td.classList.add('freeze-col'); td.style.left = leftOffsets[cIdx] + 'px'; }
-      else { td.classList.remove('freeze-col'); td.style.left = ''; }
     }
   }
 }
