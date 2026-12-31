@@ -185,6 +185,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
       <label>Phạm vi KV<select id="iAllocKv" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="" selected>HCM + Tỉnh (HCM trước)</option><option value="HCM">Chỉ HCM</option><option value="Tỉnh">Chỉ Tỉnh</option></select></label>
       <label>Tính tồn thấp theo<select id="iAllocTotMode" style="border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit"><option value="nhom" selected>Theo nhóm hàng</option><option value="all">ALL (toàn shop)</option><option value="target">Thiếu so với chuẩn size (rule gốc)</option></select></label>
       <label>Tối đa / shop<input type="number" id="iAllocMaxPerShop" min="1" step="1" placeholder="Không GH" style="width:92px" title="Giới hạn tối đa số máy chia cho mỗi shop trong 1 lần (để trống = không giới hạn)"></label>
+      <label>Tối đa / mã / shop<input type="number" id="iAllocMaxSkuPerShop" min="1" step="1" value="2" placeholder="Không GH" style="width:112px" title="Giới hạn số mã trùng (cùng Tên hàng) chuyển về 1 shop theo file nạp tay (để trống = không giới hạn)"></label>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);padding-bottom:6px"><input type="checkbox" id="cAllocCap1" checked> Tối đa 1 máy/shop cùng model</label>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);padding-bottom:6px"><input type="checkbox" id="cAllocRespectTol" checked> Chặn vượt trần size + dung sai</label>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);padding-bottom:6px"><input type="checkbox" id="cAllocLowTotFirst"> Ưu tiên tồn thấp / thiếu chuẩn trước VQT</label>
@@ -192,7 +193,7 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
       <button type="button" id="bAllocClear" class="mini ghost">Xóa file sẵn</button>
     </div>
     <div id="allocSummary" class="note" style="margin:8px 0 0;font-weight:600;color:var(--acc)" hidden></div>
-    <p class="note" id="nAlloc" style="margin:6px 0 0">Chọn <b>Tính tồn thấp theo</b>: <i>Theo nhóm hàng</i> (so tồn riêng từng ngành), <i>ALL (toàn shop)</i>, hoặc <i>Thiếu so với chuẩn size</i> (ưu tiên shop đang âm sâu nhất so với mức chuẩn rule gốc). Tự động bỏ qua/cảnh báo IMEI đã đóng phiếu hôm nay.</p>
+    <p class="note" id="nAlloc" style="margin:6px 0 0">Chọn <b>Tính tồn thấp theo</b>: <i>Theo nhóm hàng</i> (so tồn riêng từng ngành), <i>ALL (toàn shop)</i>, hoặc <i>Thiếu so với chuẩn size</i> (ưu tiên shop đang âm sâu nhất so với mức chuẩn rule gốc). <b>Tối đa / mã / shop</b> giới hạn số mã trùng (cùng Tên hàng) chuyển về 1 shop theo file nạp tay (để trống = không giới hạn). Tự động bỏ qua/cảnh báo IMEI đã đóng phiếu hôm nay.</p>
   </div>
   <div id="pHigh" class="panel" hidden>
     <div class="row">
@@ -1972,7 +1973,8 @@ function render() {
           return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${l.ngayTon || 0}</td><td>${l.dst ? '<b>' + esc(formatShopLabel(l.dst)) + '</b>' : `<span class="pill p-b">${esc(l.status)}</span>`}</td><td>${l.dstSize || ''}</td><td>${l.dstKV || ''}</td><td class="n">${l.dst ? (l.dstModBefore + '→' + l.dstModAfter) : ''}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vObj ? vqtBadge(vObj, allocRes.sysWeeks) : ''}</td><td class="n">${l.dst ? (l.shopTotBefore + '→' + l.shopTotAfter) : ''}</td><td class="n">${l.targetNeed != null ? (l.targetNeed > 0 ? `<span class="pill p-thieu">+${l.targetNeed}</span>` : `<span class="pill p-ok">${l.targetNeed}</span>`) : ''}</td><td><span class="pill ${l.dst ? 'p-ok' : 'p-w'}">${esc(l.reason)}</span></td><td style="text-align:center">${l.dst ? `<input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="HÀNG SẴN" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}>` : ''}</td></tr>`;
         }).join('');
       const okCnt = r.filter(x => x.dst).length;
-      note = `File "${readyStockFile || 'hàng sẵn'}": ${r.length.toLocaleString('vi-VN')} máy · ${okCnt.toLocaleString('vi-VN')} máy đã chia shop · ${Math.max(0, r.length - okCnt).toLocaleString('vi-VN')} máy chưa có shop khớp.`;
+      const skuLimNote = allocRes.maxSkuPerShop > 0 ? ` · Giới hạn tối đa ${allocRes.maxSkuPerShop} mã trùng/shop` : '';
+      note = `File "${readyStockFile || 'hàng sẵn'}": ${r.length.toLocaleString('vi-VN')} máy · ${okCnt.toLocaleString('vi-VN')} máy đã chia shop · ${Math.max(0, r.length - okCnt).toLocaleString('vi-VN')} máy chưa có shop khớp${skuLimNote}.`;
     }
   } else {
     const bm = {}; result.before.forEach(x => bm[x.nhom + '|' + x.shop] = x);
@@ -2697,12 +2699,13 @@ function guessNhomFromName(ten) {
   return bl >= 2 ? best : 'KHÁC';
 }
 function allocateReadyStock(items, opts = {}) {
-  if (!result || !result.state) return { lines: [], soCol: opts.soCol || 'SO_30', sysWeeks: null, totMode: opts.totMode || 'nhom', summary: null };
+  if (!result || !result.state) return { lines: [], soCol: opts.soCol || 'SO_30', sysWeeks: null, totMode: opts.totMode || 'nhom', maxSkuPerShop: 0, summary: null };
   const st = result.state, cfg = result.cfg || {};
   const soCol = opts.soCol || 'SO_30';
   const kvReq = opts.kvFilter || '';
   const totMode = opts.totMode || 'nhom';
   const maxPerShop = Math.max(0, Number(opts.maxPerShop) || 0);
+  const maxSkuPerShop = Math.max(0, Number(opts.maxSkuPerShop) || 0);
   const cap1PerModel = opts.cap1PerModel !== false;
   const respectTol = opts.respectTol !== false;
   const lowTotFirst = !!opts.lowTotFirst;
@@ -2721,7 +2724,7 @@ function allocateReadyStock(items, opts = {}) {
   (tickets || []).filter(x => x.date === today && x.imei).forEach(x => closedImeis.add(norm(x.imei).toUpperCase()));
   (doneTickets || []).filter(x => x.date === today && x.imei).forEach(x => closedImeis.add(norm(x.imei).toUpperCase()));
 
-  const modQ = {}, modSo = {}, shopTotAll = {}, shopTotNhom = {}, assignedModelShop = new Map(), shopGotCount = {};
+  const modQ = {}, modSo = {}, shopTotAll = {}, shopTotNhom = {}, assignedModelShop = new Map(), assignedSkuShop = new Map(), shopGotCount = {};
   for (const s of st.shops) {
     modQ[s] = {};
     modSo[s] = {};
@@ -2780,6 +2783,14 @@ function allocateReadyStock(items, opts = {}) {
       lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Đạt giới hạn tối đa ${maxPerShop} máy/shop` });
       continue;
     }
+    if (maxSkuPerShop > 0) {
+      const skuCounts = assignedSkuShop.get(ten);
+      if (skuCounts) pool = pool.filter(s => (skuCounts.get(s) || 0) < maxSkuPerShop);
+    }
+    if (!pool.length) {
+      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Đạt giới hạn ${maxSkuPerShop} mã trùng/shop` });
+      continue;
+    }
     if (cap1PerModel) {
       const setM = assignedModelShop.get(mod);
       if (setM) pool = pool.filter(s => !setM.has(s));
@@ -2836,15 +2847,20 @@ function allocateReadyStock(items, opts = {}) {
     shopGotCount[s] = (shopGotCount[s] || 0) + 1;
     if (!assignedModelShop.has(mod)) assignedModelShop.set(mod, new Set());
     assignedModelShop.get(mod).add(s);
+    if (!assignedSkuShop.has(ten)) assignedSkuShop.set(ten, new Map());
+    const skuMap = assignedSkuShop.get(ten);
+    const skuNextCnt = (skuMap.get(s) || 0) + 1;
+    skuMap.set(s, skuNextCnt);
 
     const modeLbl = totMode === 'all' ? `ALL ${beforeTot}` : totMode === 'target' ? `Thiếu chuẩn ${needBefore != null ? (needBefore > 0 ? '+' + needBefore : needBefore) : 0}` : `Nhóm ${beforeTot}`;
+    const skuLbl = maxSkuPerShop > 0 ? ` · mã ${skuNextCnt}/${maxSkuPerShop}` : '';
     const reason = lowTotFirst
-      ? `Ưu tiên ${modeLbl} · model ${mod} (${beforeM})${pick.so > 0 ? ' · VQT ' + pick.cls.label + 'w' : ''}`
+      ? `Ưu tiên ${modeLbl} · model ${mod} (${beforeM})${pick.so > 0 ? ' · VQT ' + pick.cls.label + 'w' : ''}${skuLbl}`
       : (pick.cls.code === 'thieu'
-          ? `Thiếu (bán ${pick.so}, tồn model ${beforeM}) · ${modeLbl}`
+          ? `Thiếu (bán ${pick.so}, tồn model ${beforeM}) · ${modeLbl}${skuLbl}`
           : pick.so > 0
-            ? `VQT ${pick.cls.label}w · model ${beforeM} · ${modeLbl}`
-            : `Model ${beforeM} · ${modeLbl}`);
+            ? `VQT ${pick.cls.label}w · model ${beforeM} · ${modeLbl}${skuLbl}`
+            : `Model ${beforeM} · ${modeLbl}${skuLbl}`);
 
     lines.push({
       stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0,
@@ -2861,7 +2877,7 @@ function allocateReadyStock(items, opts = {}) {
   const hcmShops = [...dstShops].filter(isHCM).length;
   const tinhShops = dstShops.size - hcmShops;
   const summary = { total: lines.length, ok: assigned.length, miss: lines.length - assigned.length, shopCnt: dstShops.size, hcmShops, tinhShops };
-  return { lines, soCol, sysWeeks, totMode, summary };
+  return { lines, soCol, sysWeeks, totMode, maxSkuPerShop, summary };
 }
 function runReadyAllocation(switchToTab = true) {
   if (!readyStockItems || !readyStockItems.length) return;
@@ -2869,11 +2885,13 @@ function runReadyAllocation(switchToTab = true) {
     $('msg').textContent = 'Hãy nạp file IMEI và bấm Tạo gợi ý YCĐC trước khi chia hàng sẵn.';
     return;
   }
+  const maxSkuVal = $('iAllocMaxSkuPerShop') ? $('iAllocMaxSkuPerShop').value : 0;
   allocRes = allocateReadyStock(readyStockItems, {
     soCol: $('iAllocSoCol').value,
     kvFilter: $('iAllocKv').value,
     totMode: $('iAllocTotMode') ? $('iAllocTotMode').value : 'nhom',
     maxPerShop: $('iAllocMaxPerShop') ? $('iAllocMaxPerShop').value : 0,
+    maxSkuPerShop: maxSkuVal,
     cap1PerModel: $('cAllocCap1').checked,
     respectTol: $('cAllocRespectTol').checked,
     lowTotFirst: $('cAllocLowTotFirst') ? $('cAllocLowTotFirst').checked : false
@@ -2881,8 +2899,9 @@ function runReadyAllocation(switchToTab = true) {
   const sumEl = $('allocSummary');
   if (sumEl && allocRes.summary) {
     const sm = allocRes.summary;
+    const skuTxt = allocRes.maxSkuPerShop > 0 ? ` · GH mã/shop: ${allocRes.maxSkuPerShop}` : '';
     sumEl.hidden = false;
-    sumEl.textContent = `Tổng file: ${sm.total} máy · Đã chia: ${sm.ok} · Chưa khớp: ${sm.miss} · Số shop nhận: ${sm.shopCnt} shop (HCM: ${sm.hcmShops}, Tỉnh: ${sm.tinhShops})`;
+    sumEl.textContent = `Tổng file: ${sm.total} máy · Đã chia: ${sm.ok} · Chưa khớp: ${sm.miss} · Số shop nhận: ${sm.shopCnt} shop (HCM: ${sm.hcmShops}, Tỉnh: ${sm.tinhShops})${skuTxt}`;
   }
   if (switchToTab) {
     tab = 'alloc';
@@ -2930,7 +2949,7 @@ wireDrop($('dReadyStock'), $('fReadyStock'), async file => {
   }
 });
 $('bAllocRun').onclick = () => runReadyAllocation(true);
-['iAllocSoCol', 'iAllocKv', 'iAllocTotMode', 'iAllocMaxPerShop', 'cAllocCap1', 'cAllocRespectTol', 'cAllocLowTotFirst'].forEach(id => {
+['iAllocSoCol', 'iAllocKv', 'iAllocTotMode', 'iAllocMaxPerShop', 'iAllocMaxSkuPerShop', 'cAllocCap1', 'cAllocRespectTol', 'cAllocLowTotFirst'].forEach(id => {
   $(id).onchange = () => { if (readyStockItems && readyStockItems.length) runReadyAllocation(tab === 'alloc'); };
 });
 $('bAllocClear').onclick = () => {
