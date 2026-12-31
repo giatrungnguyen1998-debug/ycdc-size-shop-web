@@ -479,10 +479,7 @@ function normalizeShopKey(raw, canonicalSet = null) {
         const cap = Math.max(1, Math.floor(m.tot / Math.max(1, holders)));
         const sent = new Set(), got = new Set();
         if (!shops.some(s => q(s) >= cfg.minSrcStock)) continue;
-        const _srcOk = new Set(st.shops.filter(s => shopHasPerson(s, srcPerson)));
-    const _dstOk = new Set(st.shops.filter(s => shopHasPerson(s, dstPerson)));
-    const _revLocal = new Set();
-    for (let guard = 0; guard < 2500; guard++) {
+for (let guard = 0; guard < 2500; guard++) {
       if (lines.length >= 6000) break;
           const recv = scope.filter(s => !sent.has(s) && q(s) < cap &&
               (nhomTot[s][nh] || 0) < target[nh][s] * (1 + cfg.tol))
@@ -1490,6 +1487,10 @@ function suggestByTurnover(qStr, shopInput, soCol, srcKv, srcOp, srcMin, dstKv, 
 
   const lines = [];
   const covBeforeMap = {}, covAfterMap = {};
+  const _srcOk = new Set(st.shops.filter(s => shopHasPerson(s, srcPerson)));
+  const _dstOk = new Set(st.shops.filter(s => shopHasPerson(s, dstPerson)));
+  const _revLocal = new Set();
+
 
   for (const mod of modList) {
     const skus = skusByModel[mod], nh = skus[0].nhom, scope = st.scopeOf(nh);
