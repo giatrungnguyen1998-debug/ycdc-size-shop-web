@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gợi ý YCĐC hàng hóa theo Size Shop</title>
+<title>YCDC - MÁY CŨ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -481,15 +481,173 @@ html[data-theme="light"] body .p-du{
   box-shadow:none!important;
 }
 
+
+/* ===== YCDC - MÁY CŨ · compact responsive header + synchronized workspace ===== */
+:root{--ycdc-header-height:76px}
+html{scroll-padding-top:calc(var(--ycdc-header-height) + 12px)}
+body{scroll-behavior:smooth}
+body>header{
+  position:sticky!important;
+  top:0!important;
+  z-index:1000!important;
+  width:100%;
+  padding:10px 18px 8px!important;
+  align-items:center!important;
+  flex-wrap:nowrap!important;
+  gap:14px!important;
+  background:var(--bg)!important;
+  border-bottom:1px solid var(--line);
+  box-shadow:0 5px 18px rgba(0,0,0,.18);
+  transition:padding .18s ease,box-shadow .18s ease;
+}
+body>header .head-l{
+  flex:0 1 390px!important;
+  min-width:220px!important;
+  transition:all .18s ease;
+}
+body>header h1{
+  font-size:21px!important;
+  line-height:1.2!important;
+  margin:0 0 3px!important;
+  letter-spacing:-.02em;
+}
+body>header p{
+  font-size:12px!important;
+  line-height:1.35!important;
+  margin:0!important;
+}
+body>header .who{
+  margin-top:6px!important;
+  gap:6px!important;
+  font-size:11px!important;
+}
+body>header .head-r{
+  flex:1 1 auto!important;
+  min-width:0!important;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  gap:8px!important;
+}
+body>header .drop-sm{
+  flex:1 1 0!important;
+  width:0!important;
+  min-width:135px!important;
+  max-width:260px!important;
+  padding:7px 9px!important;
+  overflow:hidden;
+}
+body>header .drop-sm b,
+body>header .drop-sm span{
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+body>header .drop-sm b{font-size:11.5px!important}
+body>header .drop-sm span{font-size:10.5px!important}
+body>header .theme-btn{
+  flex:0 0 40px!important;
+  min-width:40px!important;
+  width:40px!important;
+  height:40px!important;
+  padding:0!important;
+}
+body>header .theme-label{display:none!important}
+
+/* As soon as the page scrolls, compress the header without removing file access. */
+body>header.is-compact{
+  padding:5px 16px!important;
+  gap:10px!important;
+  box-shadow:0 5px 18px rgba(0,0,0,.32);
+}
+body>header.is-compact .head-l{
+  flex:0 0 190px!important;
+  min-width:160px!important;
+}
+body>header.is-compact h1{font-size:17px!important;margin:0!important}
+body>header.is-compact p,
+body>header.is-compact .who{display:none!important}
+body>header.is-compact .head-r{gap:6px!important}
+body>header.is-compact .drop-sm{
+  min-width:112px!important;
+  padding:5px 7px!important;
+}
+body>header.is-compact .drop-sm b{font-size:10.5px!important}
+body>header.is-compact .drop-sm span{font-size:9.5px!important}
+body>header.is-compact .theme-btn{
+  width:34px!important;min-width:34px!important;height:34px!important;
+}
+
+/* Keep workspace navigation aligned directly beneath the compacting header. */
+#res>.tabs{
+  position:sticky!important;
+  top:calc(var(--ycdc-header-height) + 8px)!important;
+  align-self:start!important;
+  z-index:40!important;
+  max-height:calc(100vh - var(--ycdc-header-height) - 20px)!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  background:var(--bg);
+}
+#res.nav-collapsed>.tabs{z-index:50!important}
+#res>.tabs .nav-toggle{flex:0 0 auto}
+
+/* Reduce vertical padding and preserve a usable workspace on laptop screens. */
+main{padding:10px 18px 30px!important;gap:12px!important}
+.card{padding:12px 14px}
+#res>#kpis{gap:8px}
+#res>.tabs .tab{min-height:36px!important}
+#res .tw{max-height:calc(100vh - var(--ycdc-header-height) - 190px)}
+@media(max-width:1180px){
+  body>header{align-items:flex-start!important;flex-wrap:wrap!important}
+  body>header .head-l{flex:1 1 100%!important;min-width:0!important}
+  body>header .head-r{flex:1 1 100%!important;justify-content:flex-start!important}
+  body>header .drop-sm{min-width:0!important;max-width:none!important}
+  body>header.is-compact{flex-wrap:nowrap!important;align-items:center!important}
+  body>header.is-compact .head-l{flex:0 0 150px!important;min-width:130px!important}
+  body>header.is-compact .head-r{flex:1 1 auto!important}
+  body>header.is-compact .drop-sm{min-width:0!important}
+}
+@media(max-width:760px){
+  body>header{padding:8px 10px!important}
+  body>header .head-r{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) 36px;gap:5px!important}
+  body>header .drop-sm{min-width:0!important;width:100%!important;padding:6px!important}
+  body>header .drop-sm b{font-size:9.5px!important}
+  body>header .drop-sm span{font-size:9px!important}
+  body>header.is-compact .head-l{flex:0 0 112px!important;min-width:105px!important}
+  body>header.is-compact h1{font-size:14px!important}
+  body>header.is-compact .head-r{display:grid!important}
+  body>header.is-compact .theme-btn{width:30px!important;min-width:30px!important;height:30px!important}
+  main{padding:8px 10px 24px!important}
+  #res>.tabs{top:calc(var(--ycdc-header-height) + 4px)!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body,body>header,body>header *{scroll-behavior:auto!important;transition:none!important}
+}
+
 </style>
 </head>
 <body>
 <header>
   <div class="head-l">
-    <h1>Gợi ý YCĐC hàng hóa theo Size Shop</h1>
-    <p>Nạp file <b>chitiettontheoIMEI</b> mới mỗi ngày → hệ thống gợi ý danh sách điều chuyển theo nguyên tắc bên dưới.</p>
-    <div class="who"><span id="who">Đang kết nối tài khoản…</span><span id="dsInfo"></span></div>
+    <h1>YCDC - MÁY CŨ</h1>
+    <p class="ycdc-tagline">YCDC chỉ mang tính chất tham khảo - gợi ý</p>
   </div>
+  
+  <div class="ycdc-header-info" aria-label="Trạng thái dữ liệu dùng chung">
+    <div class="ycdc-header-info-line ycdc-connection-line">
+      <span class="ycdc-info-dot" aria-hidden="true"></span>
+      <span id="who">Đang kết nối tài khoản…</span>
+    </div>
+    <div class="ycdc-header-info-line ycdc-data-line">
+      <span class="ycdc-file-mark" aria-hidden="true">▤</span>
+      <span id="dsInfo"></span>
+    </div>
+  </div>
+
   <div class="head-r">
     <div class="drop drop-sm" id="dImei"><b>1. File chi tiết tồn theo IMEI (.xlsx)</b><span id="sImei">Bấm để chọn hoặc kéo thả file</span><input type="file" id="fImei" accept=".xlsx,.xls,.csv" hidden></div>
     <div class="drop drop-sm ok" id="dSize"><b>2. File SIZE SHOP (tùy chọn)</b><span id="sSize">Đang dùng danh sách CPS T12.2026 (110 shop)</span><input type="file" id="fSize" accept=".xlsx,.xls,.csv" hidden></div>
@@ -497,6 +655,9 @@ html[data-theme="light"] body .p-du{
     <button type="button" class="theme-btn" id="bTheme" title="Đổi giao diện Sáng / Tối"><span class="theme-ico" aria-hidden="true">🌙</span><span class="theme-label">Chế độ tối</span></button>
   </div>
 </header>
+
+
+
 <main>
 <section class="card" style="padding:12px 16px">
   <div class="row" style="justify-content:space-between;align-items:center">
@@ -542,7 +703,7 @@ html[data-theme="light"] body .p-du{
     <button class="tab" data-t="low" title="Bổ sung tồn thấp" aria-label="Bổ sung tồn thấp" data-tip="Bổ sung tồn thấp">Bổ sung tồn thấp</button>
     <button class="tab" data-t="anom" title="Tồn cao bất thường" aria-label="Tồn cao bất thường" data-tip="Tồn cao bất thường">Tồn cao bất thường</button>
     <button class="tab" data-t="bal" title="Cân đối size" aria-label="Cân đối size" data-tip="Cân đối size">Cân đối size</button>
-    <button class="tab" data-t="alloc" title="Chia hàng đang sẵn" aria-label="Chia hàng đang sẵn" data-tip="Chia hàng đang sẵn">Chia hàng đang sẵn</button>
+    <button class="tab" data-t="alloc" title="Chia hàng Tester" aria-label="Chia hàng Tester" data-tip="Chia hàng Tester">Chia hàng Tester</button>
   </div>
   <div id="pShop" class="panel" hidden>
     <div class="row">
@@ -586,7 +747,7 @@ html[data-theme="light"] body .p-du{
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="cAllocRespectTol" checked> Chặn vượt trần size + dung sai</label>
     </div>
     <div id="allocSummary" class="note" style="margin:8px 0 0;font-weight:600;color:var(--acc)" hidden></div>
-    <p class="note" id="nAlloc" style="margin:6px 0 0">Chỉ áp dụng cho tab <b>Chia hàng đang sẵn</b> (không đổi tab khác). <b>Ưu tiên tồn thấp</b>: điền <i>Mức tồn tối thiểu</i> (VD: 20) để chỉ bù cho shop tồn sẵn + đi đường &lt; 20; để trống sẽ tự xếp shop tồn thấp nhất lên trước. <b>Theo VQT</b>: chia cân theo tốc độ bán &amp; độ phủ.</p>
+    <p class="note" id="nAlloc" style="margin:6px 0 0">Chỉ áp dụng cho tab <b>Chia hàng Tester</b> (không đổi tab khác). <b>Ưu tiên tồn thấp</b>: điền <i>Mức tồn tối thiểu</i> (VD: 20) để chỉ bù cho shop tồn sẵn + đi đường &lt; 20; để trống sẽ tự xếp shop tồn thấp nhất lên trước. <b>Theo VQT</b>: chia cân theo tốc độ bán &amp; độ phủ.</p>
   </div>
   <div id="pHigh" class="panel" hidden>
     <div class="row">
@@ -3469,6 +3630,378 @@ $('bCopy').onclick = async () => {
   });
 })();
 </script>
+<style id="ycdc-sidebar-colored-icons">
+/* Restrained Thor-blue family colors for sidebar icons only. */
+#res>.tabs .tab[data-t="list"]::before{color:#78B9FF!important;background:#102B49!important;border:1px solid #214B75!important}
+#res>.tabs .tab[data-t="turn"]::before{color:#55D6D0!important;background:#102D31!important;border:1px solid #20565A!important}
+#res>.tabs .tab[data-t="high"]::before{color:#B6A0FF!important;background:#241D3D!important;border:1px solid #493B70!important}
+#res>.tabs .tab[data-t="shop"]::before{color:#E9C36A!important;background:#332A19!important;border:1px solid #65502A!important}
+#res>.tabs .tab[data-t="nhom"]::before{color:#83D1FF!important;background:#102B3A!important;border:1px solid #24516A!important}
+#res>.tabs .tab[data-t="pair"]::before{color:#55D5B0!important;background:#102D27!important;border:1px solid #205A49!important}
+#res>.tabs .tab[data-t="ton"]::before{color:#9BBEFF!important;background:#172744!important;border:1px solid #304F7E!important}
+#res>.tabs .tab[data-t="low"]::before{color:#E8B66A!important;background:#332719!important;border:1px solid #654A2A!important}
+#res>.tabs .tab[data-t="anom"]::before{color:#F08C98!important;background:#351D27!important;border:1px solid #6A3543!important}
+#res>.tabs .tab[data-t="bal"]::before{color:#B6A0FF!important;background:#241D3D!important;border:1px solid #493B70!important}
+#res>.tabs .tab[data-t="alloc"]::before{color:#78B9FF!important;background:#102B49!important;border:1px solid #214B75!important}
+#res>.tabs .tab:hover::before,#res>.tabs .tab.on::before{filter:brightness(1.16)!important}
+#res>.tabs .tab{transition:background-color .12s ease,color .12s ease!important}
+body>header,body>header .head-l,body>header .head-r,body>header .drop-sm,body>header .theme-btn{transition:none!important}
+body>header{will-change:auto!important}
+@media(prefers-reduced-motion:reduce){#res>.tabs .tab{transition:none!important}}
+</style>
+
+
+<style id="ycdc-stable-header-v13">
+/* Stable header: fixed geometry, no scroll-triggered resize or animation. */
+body>header{
+  position:sticky!important;
+  top:0!important;
+  z-index:1000!important;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:12px!important;
+  padding:8px 16px!important;
+  min-height:68px!important;
+  height:68px!important;
+  box-sizing:border-box!important;
+  overflow:hidden!important;
+  transition:none!important;
+  animation:none!important;
+  transform:none!important;
+  contain:layout paint!important;
+}
+body>header .head-l{
+  flex:0 1 360px!important;
+  min-width:190px!important;
+  transition:none!important;
+}
+body>header h1{
+  font-size:20px!important;
+  line-height:1.2!important;
+  margin:0 0 3px!important;
+}
+body>header p,
+body>header .who{
+  display:none!important;
+}
+body>header .head-r{
+  flex:1 1 auto!important;
+  min-width:0!important;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  gap:8px!important;
+  transition:none!important;
+}
+body>header .drop-sm{
+  flex:1 1 0!important;
+  width:0!important;
+  min-width:110px!important;
+  max-width:260px!important;
+  padding:6px 8px!important;
+  transition:none!important;
+}
+body>header .drop-sm b,
+body>header .drop-sm span{
+  display:block!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+body>header .theme-btn{
+  flex:0 0 36px!important;
+  width:36px!important;
+  min-width:36px!important;
+  height:36px!important;
+  min-height:36px!important;
+  transition:none!important;
+}
+/* Neutralize all previous compact-state styles. */
+body>header.is-compact{
+  padding:8px 16px!important;
+  min-height:68px!important;
+  height:68px!important;
+  gap:12px!important;
+}
+body>header.is-compact .head-l{flex:0 1 360px!important;min-width:190px!important}
+body>header.is-compact h1{font-size:20px!important;margin:0 0 3px!important}
+body>header.is-compact p,
+body>header.is-compact .who{display:none!important}
+body>header.is-compact .head-r{gap:8px!important}
+body>header.is-compact .drop-sm{min-width:110px!important;padding:6px 8px!important}
+body>header.is-compact .theme-btn{width:36px!important;min-width:36px!important;height:36px!important}
+
+/* Sidebar remains steady below the fixed-height header. */
+#res>.tabs{
+  position:sticky!important;
+  top:80px!important;
+  max-height:calc(100vh - 92px)!important;
+  transition:none!important;
+  animation:none!important;
+}
+#res>.tabs .tab{transition:background-color .12s ease,color .12s ease!important}
+
+@media(max-width:900px){
+  body>header{gap:7px!important;padding:7px 10px!important}
+  body>header .head-l{flex:0 1 190px!important;min-width:130px!important}
+  body>header h1{font-size:16px!important}
+  body>header .drop-sm{min-width:85px!important;padding:5px!important}
+  body>header .drop-sm b{font-size:10px!important}
+  body>header .drop-sm span{font-size:9px!important}
+  #res>.tabs{top:76px!important;max-height:calc(100vh - 88px)!important}
+}
+@media(max-width:620px){
+  body>header{height:auto!important;min-height:60px!important;flex-wrap:wrap!important;overflow:visible!important}
+  body>header .head-l{flex:1 1 100%!important}
+  body>header .head-r{flex:1 1 100%!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) 36px!important}
+  body>header .drop-sm{min-width:0!important;width:100%!important}
+  #res>.tabs{top:8px!important;max-height:calc(100vh - 20px)!important}
+}
+</style>
+
+
+<style id="ycdc-info-strip-and-light-icons-v14">
+/* Option A: data/connection information scrolls naturally with the page. */
+.ycdc-info-strip{
+  position:relative!important;
+  z-index:1!important;
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:7px 18px!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+  padding:9px 18px 10px!important;
+  margin:0!important;
+  background:var(--bg)!important;
+  border-bottom:1px solid var(--line)!important;
+}
+.ycdc-info-strip p{
+  flex:1 1 360px!important;
+  min-width:220px!important;
+  margin:0!important;
+  color:var(--mut)!important;
+  font-size:12px!important;
+  line-height:1.45!important;
+}
+.ycdc-info-strip .who{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:6px 10px!important;
+  min-width:0!important;
+  margin:0!important;
+  color:var(--text)!important;
+  font-size:11px!important;
+}
+.ycdc-info-strip .who span{
+  min-width:0!important;
+  max-width:100%!important;
+}
+body>header .head-l{flex:0 0 190px!important;min-width:150px!important}
+body>header .head-l h1{margin:0!important;white-space:nowrap!important}
+@media(max-width:900px){
+  .ycdc-info-strip{padding:8px 12px!important}
+  .ycdc-info-strip p{flex-basis:100%!important}
+  .ycdc-info-strip .who{width:100%!important}
+}
+@media(max-width:620px){
+  .ycdc-info-strip{padding:7px 10px!important}
+  .ycdc-info-strip p{min-width:0!important;font-size:11px!important}
+  .ycdc-info-strip .who{font-size:10px!important}
+}
+
+/* Light mode: coordinated pastel tiles, readable icon strokes, subtle borders. */
+html[data-theme="light"] #res>.tabs .tab[data-t="list"]::before{
+  color:#2563EB!important;background:#E8F1FF!important;border:1px solid #C7DBFF!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="turn"]::before{
+  color:#0F766E!important;background:#E3F5F1!important;border:1px solid #BFE5DC!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="high"]::before{
+  color:#7054B8!important;background:#F0EBFC!important;border:1px solid #DCD1F5!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="shop"]::before{
+  color:#94620D!important;background:#FFF3DC!important;border:1px solid #F0DDB5!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="nhom"]::before{
+  color:#1673A5!important;background:#E7F4FB!important;border:1px solid #C7E5F3!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="pair"]::before{
+  color:#0F766E!important;background:#E3F5F1!important;border:1px solid #BFE5DC!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="ton"]::before{
+  color:#42658C!important;background:#E9F0F8!important;border:1px solid #CEDBEA!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="low"]::before{
+  color:#94620D!important;background:#FFF3DC!important;border:1px solid #F0DDB5!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="anom"]::before{
+  color:#B43E50!important;background:#FCEBED!important;border:1px solid #F3CDD3!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="bal"]::before{
+  color:#7054B8!important;background:#F0EBFC!important;border:1px solid #DCD1F5!important;
+}
+html[data-theme="light"] #res>.tabs .tab[data-t="alloc"]::before{
+  color:#2563EB!important;background:#E8F1FF!important;border:1px solid #C7DBFF!important;
+}
+html[data-theme="light"] #res>.tabs .tab.on::before{
+  filter:none!important;
+  box-shadow:0 0 0 2px rgba(37,99,235,.10)!important;
+}
+html[data-theme="light"] #res>.tabs .tab:hover::before{
+  filter:brightness(.98)!important;
+}
+</style>
+
+
+<style id="ycdc-horizontal-header-v15">
+/* One-row header: title | two live status lines | unchanged upload controls. */
+body>header{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:14px!important;
+  height:78px!important;
+  min-height:78px!important;
+  padding:8px 14px!important;
+  overflow:hidden!important;
+  contain:layout paint!important;
+}
+body>header .head-l{
+  flex:0 0 220px!important;
+  width:220px!important;
+  min-width:190px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:center!important;
+  gap:4px!important;
+}
+body>header .head-l h1{
+  margin:0!important;
+  font-size:21px!important;
+  line-height:1.15!important;
+  white-space:nowrap!important;
+  letter-spacing:-.025em!important;
+}
+body>header .head-l .ycdc-tagline{
+  display:block!important;
+  margin:0!important;
+  color:var(--mut)!important;
+  font-size:10.5px!important;
+  line-height:1.25!important;
+  white-space:normal!important;
+}
+.ycdc-header-info{
+  flex:1 1 330px!important;
+  min-width:240px!important;
+  max-width:440px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:center!important;
+  gap:6px!important;
+  padding:0 4px!important;
+  overflow:hidden!important;
+}
+.ycdc-header-info-line{
+  display:flex!important;
+  align-items:center!important;
+  gap:7px!important;
+  min-width:0!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+  padding:5px 9px!important;
+  border:1px solid var(--line)!important;
+  border-radius:9px!important;
+  background:var(--card)!important;
+  color:var(--text)!important;
+  font-size:11px!important;
+  line-height:1.25!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+}
+.ycdc-header-info-line #who,
+.ycdc-header-info-line #dsInfo{
+  display:block!important;
+  min-width:0!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+.ycdc-info-dot{
+  flex:0 0 7px!important;
+  width:7px!important;
+  height:7px!important;
+  border-radius:50%!important;
+  background:#18A879!important;
+  box-shadow:0 0 0 3px rgba(24,168,121,.12)!important;
+}
+.ycdc-file-mark{
+  flex:0 0 auto!important;
+  color:#398FE5!important;
+  font-size:14px!important;
+  line-height:1!important;
+}
+body>header .head-r{
+  flex:1 1 590px!important;
+  min-width:450px!important;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  gap:8px!important;
+}
+body>header .head-r .drop-sm{
+  flex:1 1 0!important;
+  width:auto!important;
+  min-width:125px!important;
+  max-width:none!important;
+  box-sizing:border-box!important;
+}
+body>header .theme-btn{
+  flex:0 0 36px!important;
+  width:36px!important;
+  min-width:36px!important;
+  height:36px!important;
+  min-height:36px!important;
+}
+body>header p,
+body>header .who{display:initial!important}
+body>header .head-l p{display:block!important}
+
+/* Compact but still horizontal on laptop widths; preserve the three upload controls' order and right-side placement. */
+@media(max-width:1450px){
+  body>header{gap:8px!important;padding-left:10px!important;padding-right:10px!important}
+  body>header .head-l{flex-basis:190px!important;width:190px!important;min-width:175px!important}
+  body>header .head-l h1{font-size:18px!important}
+  .ycdc-header-info{flex-basis:250px!important;min-width:205px!important;max-width:330px!important}
+  .ycdc-header-info-line{font-size:10px!important;padding:5px 7px!important}
+  body>header .head-r{flex-basis:480px!important;min-width:400px!important;gap:6px!important}
+  body>header .head-r .drop-sm{min-width:105px!important;padding:5px 6px!important}
+  body>header .head-r .drop-sm b{font-size:10px!important}
+  body>header .head-r .drop-sm span{font-size:9px!important}
+}
+@media(max-width:1120px){
+  body>header{gap:6px!important}
+  body>header .head-l{flex-basis:155px!important;width:155px!important;min-width:145px!important}
+  body>header .head-l h1{font-size:16px!important}
+  body>header .head-l .ycdc-tagline{font-size:9px!important}
+  .ycdc-header-info{flex-basis:205px!important;min-width:175px!important}
+  body>header .head-r{flex-basis:410px!important;min-width:365px!important}
+  body>header .head-r .drop-sm{min-width:95px!important}
+}
+@media(max-width:900px){
+  /* Keep the row horizontal; allow horizontal overflow rather than stacking or overlapping controls. */
+  body>header{overflow-x:auto!important;overflow-y:hidden!important}
+  body>header .head-l{flex:0 0 155px!important}
+  .ycdc-header-info{flex:0 0 205px!important}
+  body>header .head-r{flex:0 0 410px!important}
+}
+</style>
 
 </body>
 </html>
