@@ -53,9 +53,9 @@ button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}b
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.kpi .v{font-size:22px;font-weight:700}.kpi .l{font-size:12px;color:var(--mut)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tab{background:transparent;color:var(--mut);border:1px solid var(--line)}.tab.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
-.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}.filters select,.filters input{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}
+.filters{position:relative;z-index:20;display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}.filters select,.filters input{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}
 .tw{overflow:auto;height:64vh;min-height:220px;max-height:90vh;width:100%;min-width:260px;max-width:100%;resize:both;border:1px solid var(--line);border-radius:8px}
-.tw-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.tw-bar{position:relative;z-index:1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .tw-bar .hint{font-size:12px;color:var(--mut)}
 table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor:pointer;user-select:none}th:hover{color:var(--acc)}th .ar{font-size:10px;margin-left:3px;color:var(--acc)}tr.tot td{background:var(--acc2)}td.n,th.n{text-align:center;font-variant-numeric:tabular-nums}
@@ -84,10 +84,10 @@ th{position:sticky;top:0;background:var(--card);font-weight:600;z-index:1;cursor
 .ms-btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 26px 6px 10px;font:inherit;cursor:pointer;min-width:170px;max-width:260px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;position:relative}
 .ms-btn:hover{border-color:var(--acc)}
 .ms-btn::after{content:'▼';position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--mut)}
-.ms-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:9999;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.22);min-width:220px;max-height:320px;display:flex;flex-direction:column;overflow:hidden}
-.ms-actions{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--bg)}
+.ms-menu{position:fixed;z-index:20000;isolation:isolate;backdrop-filter:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.48);min-width:240px;max-width:360px;max-height:340px;display:flex;flex-direction:column;overflow:hidden}
+.ms-actions{position:relative;z-index:2;flex:0 0 auto;display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--card)}
 .ms-actions button{padding:3px 8px;font-size:11.5px;border-radius:6px}
-.ms-list{overflow-y:auto;padding:4px 0;max-height:260px}
+.ms-list{position:relative;z-index:1;flex:1 1 auto;overflow-y:auto;padding:4px 0;max-height:286px;background:var(--card)}
 .ms-item{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;text-align:left;gap:8px;padding:6px 10px;font-size:12.5px;cursor:pointer;color:var(--ink);user-select:none;width:100%}
 .ms-item:hover{background:var(--acc2)}
 .ms-item input[type=checkbox]{margin:0;flex:0 0 auto;accent-color:var(--acc);cursor:pointer}
@@ -581,6 +581,7 @@ html[data-theme="light"] body .p-du{
       <button type="button" id="bAllocClear" class="mini ghost">Xóa file sẵn</button>
     </div>
     <div class="row" style="margin-top:8px;align-items:center">
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="cAllocGroupTester" checked> Ưu tiên gom cùng tester về 1 shop</label>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="cAllocNoDupSource"> Không chuyển trùng từ nguồn về 1 shop</label>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="cAllocRespectTol" checked> Chặn vượt trần size + dung sai</label>
     </div>
@@ -1303,6 +1304,8 @@ function triggerNhomChange() {
     if (activeMs && !activeMs.contains(e.target) && !e.target.closest('#fNhomWrap')) closeMs();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMs(); });
+  window.addEventListener('scroll', closeMs, true);
+  window.addEventListener('resize', closeMs);
   const btn = $('fNhomBtn');
   if (!btn) return;
   btn.addEventListener('click', e => {
@@ -1341,7 +1344,18 @@ function triggerNhomChange() {
       else selectedNhoms.delete(cb.value);
       updateNhomBtn();
     });
-    ($('fNhomWrap') || btn.parentElement || document.body).appendChild(menu);
+    document.body.appendChild(menu);
+    const rect = btn.getBoundingClientRect();
+    const menuW = Math.max(230, rect.width);
+    menu.style.width = menuW + 'px';
+    menu.style.left = Math.min(window.innerWidth - menuW - 12, Math.max(12, rect.left)) + 'px';
+    const estH = 340;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    if (spaceBelow < 220 && rect.top > estH) {
+      menu.style.top = Math.max(12, rect.top - Math.min(estH, rect.top - 12) - 4) + 'px';
+    } else {
+      menu.style.top = (rect.bottom + 4) + 'px';
+    }
     activeMs = menu;
   });
 })();
@@ -2356,13 +2370,13 @@ function render() {
       note = 'Nạp file hàng đang sẵn (cột Tên hàng, IMEI) ở khung trên để hệ thống tự chia theo VQT · tồn kho · tồn model.';
     } else {
       const n = getSelNhomSet(), kvSel = $('iAllocKv').value, q = $('fQ').value.trim().toUpperCase();
-      const r = allocRes.lines.filter(l => matchNhom(l.nhom, n) && (!kvSel || l.dstKV === kvSel) && (!q || (l.ten + ' ' + l.imei + ' ' + formatShopLabel(l.dst)).toUpperCase().includes(q)));
-      html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th class="n">Tồn cục bộ</th><th>Shop nhận đề xuất</th><th>Size</th><th>KV</th><th class="n">Tồn model (trước→sau)</th><th class="n">Bán (' + esc(allocRes.soCol) + ')</th><th>VQT model</th><th class="n">' + (allocRes.totMode === 'all' ? 'Tổng tồn (ALL)' : 'Tổng tồn (Nhóm)') + '</th><th class="n">Thiếu chuẩn</th><th>Lý do chia</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>' +
+      const r = allocRes.lines.filter(l => matchNhom(l.nhom, n) && (!kvSel || l.dstKV === kvSel) && (!q || (l.ten + ' ' + l.imei + ' ' + (l.tester || '') + ' ' + formatShopLabel(l.dst)).toUpperCase().includes(q)));
+      html = '<tr><th class="n">STT</th><th>Nhóm hàng</th><th>Tên hàng</th><th>IMEI</th><th>Tester</th><th class="n">Tồn cục bộ</th><th>Shop nhận đề xuất</th><th>Size</th><th>KV</th><th class="n">Tồn model (trước→sau)</th><th class="n">Bán (' + esc(allocRes.soCol) + ')</th><th>VQT model</th><th class="n">' + (allocRes.totMode === 'all' ? 'Tổng tồn (ALL)' : 'Tổng tồn (Nhóm)') + '</th><th class="n">Thiếu chuẩn</th><th>Lý do chia</th><th style="text-align:center"><input type="checkbox" id="chkAllRows"></th></tr>' +
         r.slice(0, 3000).map(l => {
           const lineObj = { ten: l.ten, imei: l.imei, src: 'HÀNG SẴN', dst: l.dst };
           const keyLine = doneKey(lineObj), isChecked = pendingTickSet.has(keyLine);
           const vObj = l.dst ? classifyVqt(l.dstModBefore, l.dstSo) : null;
-          return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td class="n">${l.ngayTon || 0}</td><td>${l.dst ? '<b>' + esc(formatShopLabel(l.dst)) + '</b>' : `<span class="pill p-b">${esc(l.status)}</span>`}</td><td>${l.dstSize || ''}</td><td>${l.dstKV || ''}</td><td class="n">${l.dst ? (l.dstModBefore + '→' + l.dstModAfter) : ''}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vObj ? vqtBadge(vObj, allocRes.sysWeeks) : ''}</td><td class="n">${l.dst ? (l.shopTotBefore + '→' + l.shopTotAfter) : ''}</td><td class="n">${l.targetNeed != null ? (l.targetNeed > 0 ? `<span class="pill p-thieu">+${l.targetNeed}</span>` : `<span class="pill p-ok">${l.targetNeed}</span>`) : ''}</td><td><span class="pill ${l.dst ? 'p-ok' : 'p-w'}">${esc(l.reason)}</span></td><td style="text-align:center">${l.dst ? `<input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="HÀNG SẴN" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}>` : ''}</td></tr>`;
+          return `<tr><td class="n">${l.stt}</td><td>${esc(l.nhom)}</td><td>${esc(l.ten)}</td><td>${esc(l.imei)}</td><td>${esc(l.tester || '')}</td><td class="n">${l.ngayTon || 0}</td><td>${l.dst ? '<b>' + esc(formatShopLabel(l.dst)) + '</b>' : `<span class="pill p-b">${esc(l.status)}</span>`}</td><td>${l.dstSize || ''}</td><td>${l.dstKV || ''}</td><td class="n">${l.dst ? (l.dstModBefore + '→' + l.dstModAfter) : ''}</td><td class="n">${l.dstSo ? `<span class="pill p-ok">${fmt(l.dstSo)}</span>` : '0'}</td><td>${vObj ? vqtBadge(vObj, allocRes.sysWeeks) : ''}</td><td class="n">${l.dst ? (l.shopTotBefore + '→' + l.shopTotAfter) : ''}</td><td class="n">${l.targetNeed != null ? (l.targetNeed > 0 ? `<span class="pill p-thieu">+${l.targetNeed}</span>` : `<span class="pill p-ok">${l.targetNeed}</span>`) : ''}</td><td><span class="pill ${l.dst ? 'p-ok' : 'p-w'}">${esc(l.reason)}</span></td><td style="text-align:center">${l.dst ? `<input type="checkbox" class="chk-pick" data-dkey="${esc(keyLine)}" data-nhom="${esc(l.nhom)}" data-src="HÀNG SẴN" data-dst="${esc(l.dst)}" data-ten="${esc(l.ten)}" data-imei="${esc(l.imei)}" ${isChecked ? 'checked' : ''}>` : ''}</td></tr>`;
         }).join('');
       const okCnt = r.filter(x => x.dst).length;
       note = `File "${readyStockFile || 'hàng sẵn'}": ${r.length.toLocaleString('vi-VN')} máy · ${okCnt.toLocaleString('vi-VN')} máy đã chia shop · ${Math.max(0, r.length - okCnt).toLocaleString('vi-VN')} máy chưa có shop khớp.`;
@@ -3103,6 +3117,7 @@ function allocateReadyStock(items, opts = {}) {
   const maxSkuPerShop = Math.max(0, Number(opts.maxSkuPerShop) || 0);
   const dupMode = opts.dupMode || 'sku';
   const noDupSource = !!opts.noDupSource;
+  const groupTester = opts.groupTester !== false;
   const effectiveDupLimit = noDupSource ? (maxSkuPerShop > 0 ? Math.min(1, maxSkuPerShop) : 1) : maxSkuPerShop;
   const respectTol = opts.respectTol !== false;
   const lowTotFirst = allocMode === 'low_stock';
@@ -3121,7 +3136,7 @@ function allocateReadyStock(items, opts = {}) {
   (tickets || []).filter(x => x.date === today && x.imei).forEach(x => closedImeis.add(norm(x.imei).toUpperCase()));
   (doneTickets || []).filter(x => x.date === today && x.imei).forEach(x => closedImeis.add(norm(x.imei).toUpperCase()));
 
-  const modQ = {}, modSo = {}, shopTotAll = {}, shopTotNhom = {}, assignedDupShop = new Map(), shopGotCount = {};
+  const modQ = {}, modSo = {}, shopTotAll = {}, shopTotNhom = {}, assignedDupShop = new Map(), assignedTesterShop = new Map(), shopGotCount = {};
   for (const s of st.shops) {
     modQ[s] = {};
     modSo[s] = {};
@@ -3151,13 +3166,15 @@ function allocateReadyStock(items, opts = {}) {
     if (imei && seenImei.has(dKey)) continue;
     if (imei) seenImei.add(dKey);
 
+    const tester = norm(it.tester || '');
+    const testerKey = key(tester);
     const nh = key(it.nhom || '') || guessNhomFromName(ten);
     const isSpec = special.has(nh);
     const dupKey = dupMode === 'model' ? mod : ten;
 
     if (imeiUp && closedImeis.has(imeiUp)) {
       lines.push({
-        stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0,
+        stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0,
         dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0,
         dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null,
         status: 'Đã đóng phiếu hôm nay', reason: 'Trùng IMEI đã đóng phiếu'
@@ -3168,31 +3185,31 @@ function allocateReadyStock(items, opts = {}) {
     let pool = st.shops.slice();
     if (isSpec) pool = pool.filter(isHCM);
     if (!pool.length) {
-      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: 'Nhóm đặc biệt (chỉ HCM)' });
+      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: 'Nhóm đặc biệt (chỉ HCM)' });
       continue;
     }
     if (kvReq) pool = pool.filter(s => (isHCM(s) ? 'HCM' : 'Tỉnh') === kvReq);
     if (!pool.length) {
-      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Không còn shop KV ${kvReq}` });
+      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Không còn shop KV ${kvReq}` });
       continue;
     }
     if (allocMode === 'low_stock' && minFloor > 0) {
       pool = pool.filter(s => (totMode === 'all' ? (shopTotAll[s] || 0) : (shopTotNhom[s][nh] || 0)) < minFloor);
       if (!pool.length) {
-        lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: `Đủ mức tối thiểu (≥ ${minFloor})`, reason: `Đủ mức tối thiểu (≥ ${minFloor})` });
+        lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: `Đủ mức tối thiểu (≥ ${minFloor})`, reason: `Đủ mức tối thiểu (≥ ${minFloor})` });
         continue;
       }
     }
     if (maxPerShop > 0) pool = pool.filter(s => (shopGotCount[s] || 0) < maxPerShop);
     if (!pool.length) {
-      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Đạt giới hạn tối đa ${maxPerShop} máy/shop` });
+      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Đạt giới hạn tối đa ${maxPerShop} máy/shop` });
       continue;
     }
     if (dupMode !== 'off' && effectiveDupLimit > 0) {
       const dupMap = assignedDupShop.get(dupKey);
       if (dupMap) pool = pool.filter(s => (dupMap.get(s) || 0) < effectiveDupLimit);
       if (!pool.length) {
-        lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Đạt giới hạn ${effectiveDupLimit} ${dupMode === 'model' ? 'model' : 'mã'} trùng từ nguồn/shop` });
+        lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: `Đạt giới hạn ${effectiveDupLimit} ${dupMode === 'model' ? 'model' : 'mã'} trùng từ nguồn/shop` });
         continue;
       }
     }
@@ -3204,7 +3221,7 @@ function allocateReadyStock(items, opts = {}) {
       });
     }
     if (!pool.length) {
-      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: 'Vượt trần size + dung sai' });
+      lines.push({ stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0, dst: '', dstSize: '', dstKV: '', dstModBefore: 0, dstModAfter: 0, dstSo: 0, shopTotBefore: 0, shopTotAfter: 0, targetNeed: null, status: 'Hết shop phù hợp', reason: 'Vượt trần size + dung sai' });
       continue;
     }
 
@@ -3219,7 +3236,8 @@ function allocateReadyStock(items, opts = {}) {
       const needTarget = tgt > 0 ? (tgt - totNh) : 0;
       const fillRatio = tgt > 0 ? (totNh / tgt) : 99;
       const metricTot = totMode === 'all' ? totAll : totNh;
-      return { s, qM, so, cls, vqtScore, totAll, totNh, tgt, needTarget, fillRatio, metricTot };
+      const testerHit = (groupTester && testerKey && assignedTesterShop.has(testerKey) && assignedTesterShop.get(testerKey).has(s)) ? 1 : 0;
+      return { s, qM, so, cls, vqtScore, totAll, totNh, tgt, needTarget, fillRatio, metricTot, testerHit };
     }).sort((a, b) => {
       const cmpStock = () => totMode === 'target'
         ? (b.needTarget - a.needTarget || a.fillRatio - b.fillRatio)
@@ -3228,6 +3246,7 @@ function allocateReadyStock(items, opts = {}) {
         ? (cmpStock() || a.qM - b.qM || a.vqtScore - b.vqtScore || b.so - a.so)
         : (a.qM - b.qM || a.vqtScore - b.vqtScore || b.so - a.so || cmpStock());
       return main ||
+        ((groupTester && testerKey) ? (b.testerHit - a.testerHit) : 0) ||
         (isHCM(a.s) ? 0 : 1) - (isHCM(b.s) ? 0 : 1) ||
         (SO_ORD[sizes[a.s]] ?? 9) - (SO_ORD[sizes[b.s]] ?? 9) ||
         a.s.localeCompare(b.s);
@@ -3247,6 +3266,10 @@ function allocateReadyStock(items, opts = {}) {
       const dm = assignedDupShop.get(dupKey);
       dm.set(s, (dm.get(s) || 0) + 1);
     }
+    if (testerKey) {
+      if (!assignedTesterShop.has(testerKey)) assignedTesterShop.set(testerKey, new Set());
+      assignedTesterShop.get(testerKey).add(s);
+    }
 
     const modeLbl = totMode === 'all' ? `ALL ${beforeTot}` : totMode === 'target' ? `Thiếu chuẩn ${needBefore != null ? (needBefore > 0 ? '+' + needBefore : needBefore) : 0}` : `Nhóm ${beforeTot}`;
     const floorLbl = (allocMode === 'low_stock' && minFloor > 0) ? ` (bù < ${minFloor})` : '';
@@ -3259,12 +3282,12 @@ function allocateReadyStock(items, opts = {}) {
             : `Model ${beforeM} · ${modeLbl}`);
 
     lines.push({
-      stt: i + 1, nhom: nh, model: mod, ten, imei, ngayTon: it.nt || 0,
+      stt: i + 1, nhom: nh, model: mod, ten, imei, tester, ngayTon: it.nt || 0,
       dst: s, dstSize: sizes[s] || '', dstKV: isHCM(s) ? 'HCM' : 'Tỉnh',
       dstModBefore: beforeM, dstModAfter: beforeM + 1,
       dstSo: pick.so, shopTotBefore: beforeTot, shopTotAfter: beforeTot + 1,
       targetNeed: needBefore,
-      status: 'Đề xuất', reason
+      status: 'Đề xuất', reason: (pick.testerHit ? reason + ' · Gom tester ' + tester : reason)
     });
   }
 
@@ -3299,6 +3322,7 @@ function runReadyAllocation(switchToTab = true) {
     maxSkuPerShop: $('iAllocMaxSkuPerShop') ? $('iAllocMaxSkuPerShop').value : 0,
     dupMode: $('iAllocDupMode') ? $('iAllocDupMode').value : 'sku',
     noDupSource: $('cAllocNoDupSource') ? $('cAllocNoDupSource').checked : false,
+    groupTester: $('cAllocGroupTester') ? $('cAllocGroupTester').checked : true,
     respectTol: $('cAllocRespectTol').checked
   });
   const sumEl = $('allocSummary');
@@ -3318,18 +3342,29 @@ function runReadyAllocation(switchToTab = true) {
 wireDrop($('dReadyStock'), $('fReadyStock'), async file => {
   try {
     const aoa = await readSheet(file);
-    let hd = findHeader(aoa, ['TÊN HÀNG', 'IMEI']);
-    let startRow = 1, cT = 0, cI = 1, cN = -1, cNt = -1;
+    let hd = null;
+    let cT = -1, cI = -1, cN = -1, cNt = -1, cTester = -1;
+    for (let i = 0; i < Math.min(15, aoa.length); i++) {
+      const h = (aoa[i] || []).map(key);
+      const iT = h.findIndex(x => x === 'TÊN HÀNG' || x === 'TÊN MÁY');
+      const iI = h.findIndex(x => x === 'IMEI' || x === 'IMEI / SN' || x === 'IMEI/SN');
+      if (iT >= 0 && iI >= 0) {
+        hd = { i, h };
+        cT = iT; cI = iI;
+        cN = h.indexOf('NHÓM HÀNG');
+        cNt = h.indexOf('TỒN CỤC BỘ') >= 0 ? h.indexOf('TỒN CỤC BỘ') : h.indexOf('NGÀY TỒN');
+        cTester = h.findIndex(x => x.includes('TESTER'));
+        break;
+      }
+    }
+    let startRow = 1;
     if (hd) {
       startRow = hd.i + 1;
-      cT = hd.h.indexOf('TÊN HÀNG');
-      cI = hd.h.indexOf('IMEI');
-      cN = hd.h.indexOf('NHÓM HÀNG');
-      cNt = hd.h.indexOf('TỒN CỤC BỘ') >= 0 ? hd.h.indexOf('TỒN CỤC BỘ') : hd.h.indexOf('NGÀY TỒN');
     } else if (aoa.length && aoa[0].length >= 2) {
-      startRow = 0;
+      startRow = 0; cT = 0; cI = 1;
+      if (aoa[0].length >= 3) cTester = 2;
     } else {
-      throw new Error('Không tìm thấy cột Tên hàng và IMEI trong file hàng đang sẵn.');
+      throw new Error('Không tìm thấy cột Tên hàng/Tên máy và IMEI/IMEI / SN trong file hàng đang sẵn.');
     }
     const parsed = [];
     for (let i = startRow; i < aoa.length; i++) {
@@ -3340,6 +3375,7 @@ wireDrop($('dReadyStock'), $('fReadyStock'), async file => {
       parsed.push({
         ten: key(tenStr),
         imei: imeiStr,
+        tester: cTester >= 0 && r[cTester] != null ? norm(r[cTester]) : '',
         nhom: cN >= 0 && r[cN] != null ? key(r[cN]) : '',
         nt: cNt >= 0 && r[cNt] != null ? (parseSoNum(r[cNt]) || 0) : 0
       });
@@ -3355,7 +3391,7 @@ wireDrop($('dReadyStock'), $('fReadyStock'), async file => {
   }
 });
 $('bAllocRun').onclick = () => runReadyAllocation(true);
-['iAllocMode', 'iAllocMinFloor', 'iAllocSoCol', 'iAllocKv', 'iAllocTotMode', 'iAllocMaxPerShop', 'iAllocMaxSkuPerShop', 'iAllocDupMode', 'cAllocNoDupSource', 'cAllocRespectTol'].forEach(id => {
+['iAllocMode', 'iAllocMinFloor', 'iAllocSoCol', 'iAllocKv', 'iAllocTotMode', 'iAllocMaxPerShop', 'iAllocMaxSkuPerShop', 'iAllocDupMode', 'cAllocGroupTester', 'cAllocNoDupSource', 'cAllocRespectTol'].forEach(id => {
   $(id).onchange = () => { if (readyStockItems && readyStockItems.length) runReadyAllocation(tab === 'alloc'); };
 });
 $('bAllocClear').onclick = () => {
