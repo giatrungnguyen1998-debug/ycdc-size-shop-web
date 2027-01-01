@@ -642,11 +642,7 @@ main{padding:10px 18px 30px!important;gap:12px!important}
       <span class="ycdc-info-dot" aria-hidden="true"></span>
       <span id="who">Đang kết nối tài khoản…</span>
     </div>
-    <div class="ycdc-header-info-line ycdc-data-line">
-      <span class="ycdc-file-mark" aria-hidden="true">▤</span>
-      <span id="dsInfo"></span>
-    </div>
-  </div>
+</div>
 
   <div class="head-r">
     <div class="drop drop-sm" id="dImei"><b>1. File chi tiết tồn theo IMEI (.xlsx)</b><span id="sImei">Bấm để chọn hoặc kéo thả file</span><input type="file" id="fImei" accept=".xlsx,.xls,.csv" hidden></div>
@@ -1395,7 +1391,7 @@ function shopHasPerson(shop, person) {
 let sizes = DEFAULT_SIZES, rows = null, soRows = null, soSalesMap = null, doneTickets = [], result = null, tab = 'list', lastCfg = null, shopRes = null, modelRes = null, highRes = null, turnYcdcRes = null, lowRes = null;
 let readyStockItems = null, readyStockFile = '', allocRes = null;
 const lowPickedShops = new Set();
-let db = null, user = null, me = null, canWrite = true, tickets = [], modelTens = null, modelUnmatched = [], dsMeta = null, loadedVer = null, names = {}, ticketUnsub = null, today = '';
+let db = null, user = null, me = null, canWrite = true, tickets = [], modelTens = null, modelUnmatched = [], dsMeta = null, loadedVer = null, sharedDataStatus = 'connecting', names = {}, ticketUnsub = null, today = '';
 const todayVN = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
 const timeVN = ms => ms ? new Date(ms).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}) : '';
 const nameOf = id => (id && names[id]) || (id && me && id === me ? 'Bạn' : 'Người dùng');
@@ -2766,8 +2762,23 @@ $('tbl').addEventListener('click', async e => {
 });
 
 function showWho() {
-  $('who').innerHTML = !db ? 'Chưa kết nối dữ liệu chung — đang dùng riêng trên trình duyệt này' : `Đang kết nối dữ liệu chung · <b>${esc(names[me] || 'Thành viên')}</b>` + (canWrite ? '' : ' · chỉ xem');
-  $('dsInfo').innerHTML = dsMeta ? `Dữ liệu chung: <b>${esc(dsMeta.file || '')}</b> · ${(dsMeta.n || 0).toLocaleString('vi-VN')} IMEI · nạp bởi ${esc(nameOf(dsMeta.by))} lúc ${timeVN(dsMeta.at)}` : (db ? 'Chưa có dữ liệu chung — hãy nạp file IMEI' : '');
+  const line = $('who');
+  const wrap = line && line.closest('.ycdc-header-info-line');
+  const labels = {
+    connecting: 'Đang kết nối dữ liệu chung',
+    syncing: 'Đang đồng bộ dữ liệu',
+    synced: 'Đã đồng bộ xong',
+    empty: 'Đang kết nối · Chưa có dữ liệu chung',
+    error: 'Kết nối dữ liệu bị gián đoạn'
+  };
+  if (wrap) {
+    wrap.classList.remove('status-connecting', 'status-syncing', 'status-synced', 'status-empty', 'status-error');
+    wrap.classList.add('status-' + sharedDataStatus);
+  }
+  if (line) {
+    const role = !db ? ' · Chế độ riêng' : (canWrite ? ' · Thành viên' : ' · Chỉ xem');
+    line.textContent = (labels[sharedDataStatus] || labels.connecting) + role;
+  }
 }
 async function publishDataset(rs, fileName) {
   $('msg').textContent = 'Đang lưu dữ liệu chung cho mọi người dùng…';
@@ -2796,14 +2807,37 @@ async function loadSoDataset(m){
   }catch(e){$('msg').textContent='Không tải được SO dùng chung: '+(e.message||e.code);}
 }
 async function loadDataset(m) {
-  if (!m || !m.ver || m.ver === loadedVer) return;
+  if (!m || !m.ver) {
+    sharedDataStatus = 'empty';
+    showWho();
+    return;
+  }
+  if (m.ver === loadedVer && rows && rows.length) {
+    sharedDataStatus = 'synced';
+    showWho();
+    return;
+  }
+  sharedDataStatus = 'syncing';
+  showWho();
   try {
     const parts = [];
-    for (let i = 0; i < m.chunks; i++) { const s = await db.doc(`ds/${m.ver}/chunks/c${i}`).get(); if (!s.exists) throw {message: 'thiếu phần dữ liệu ' + i}; parts.push(...s.data().r); }
+    for (let i = 0; i < m.chunks; i++) {
+      const s = await db.doc(`ds/${m.ver}/chunks/c${i}`).get();
+      if (!s.exists) throw {message: 'thiếu phần dữ liệu ' + i};
+      parts.push(...s.data().r);
+    }
     rows = parts.map(a => ({imei: a[0], kho: m.kho[a[1]], ten: m.ten[a[2]], nhom: m.nhom[a[3]], dd: a[4], nt: a[5]}));
-    loadedVer = m.ver; $('dImei').classList.add('ok'); $('sImei').textContent = `Dữ liệu chung: ${m.file} · ${rows.length.toLocaleString('vi-VN')} IMEI`;
+    loadedVer = m.ver;
+    $('dImei').classList.add('ok');
+    $('sImei').textContent = `Dữ liệu chung: ${m.file} · ${rows.length.toLocaleString('vi-VN')} IMEI`;
     recompute();
-  } catch (e) { $('msg').textContent = 'Không tải được dữ liệu chung: ' + (e.message || e.code); }
+    sharedDataStatus = 'synced';
+    showWho();
+  } catch (e) {
+    sharedDataStatus = 'error';
+    showWho();
+    $('msg').textContent = 'Không tải được dữ liệu chung: ' + (e.message || e.code);
+  }
 }
 function subTickets() {
   if (ticketUnsub) ticketUnsub();
@@ -2894,10 +2928,29 @@ function createSupabaseStorageDb() {
   try { db = createSupabaseStorageDb(); } catch (e) { db = null; }
   try { const idKey='ycdc_team_member_id'; me=localStorage.getItem(idKey)||('member_'+Math.random().toString(36).slice(2,10)); localStorage.setItem(idKey,me); user={id:async()=>me,profiles:async ids=>Object.fromEntries(ids.map(id=>[id,{name:'Thành viên'}]))}; } catch(e) { user=null; me=''; }
   if (user) { try { me = await user.id(); } catch (e) {} try { const w = user.can && await user.can('data.write'); if (w === false) canWrite = false; } catch (e) {} }
-  if (me) resolveNames([me]); showWho();
-  if (!db) return;
-  const timer = setTimeout(() => { if (!dsMeta) $('dsInfo').textContent = 'Chưa có dữ liệu chung — hãy nạp file IMEI.'; }, 8000);
-  db.doc('meta/current').onSnapshot(s => { clearTimeout(timer); dsMeta = s.exists ? s.data() : null; if (dsMeta) resolveNames([dsMeta.by]); showWho(); loadDataset(dsMeta); }, e => { clearTimeout(timer); showWho(); });
+  if (me) resolveNames([me]);
+  if (!db) {
+    sharedDataStatus = 'error';
+    showWho();
+    return;
+  }
+  sharedDataStatus = 'connecting';
+  showWho();
+  db.doc('meta/current').onSnapshot(s => {
+    dsMeta = s.exists ? s.data() : null;
+    if (dsMeta) resolveNames([dsMeta.by]);
+    if (!dsMeta || !dsMeta.ver) {
+      sharedDataStatus = 'empty';
+      showWho();
+      return;
+    }
+    sharedDataStatus = dsMeta.ver === loadedVer ? 'synced' : 'syncing';
+    showWho();
+    loadDataset(dsMeta);
+  }, e => {
+    sharedDataStatus = 'error';
+    showWho();
+  });
   db.doc('meta/sizes').onSnapshot(s => { if (s.exists && s.data().map) { sizes = s.data().map; $('sSize').textContent = `Size chung: ${s.data().file || ''} · ${Object.keys(sizes).length} shop`; if (rows) recompute(); } }, () => {});
   db.doc('meta/so').onSnapshot(s => { if (s.exists) loadSoDataset(s.data()); }, () => {});
   db.doc('meta/modellist').onSnapshot(s => {
@@ -4000,6 +4053,67 @@ body>header .head-l p{display:block!important}
   body>header .head-l{flex:0 0 155px!important}
   .ycdc-header-info{flex:0 0 205px!important}
   body>header .head-r{flex:0 0 410px!important}
+}
+</style>
+
+
+<style id="ycdc-live-shared-status-v16">
+.ycdc-header-info{
+  flex:1 1 330px!important;
+  min-width:220px!important;
+  max-width:440px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+}
+.ycdc-header-info-line.ycdc-connection-line{
+  display:flex!important;
+  align-items:center!important;
+  gap:9px!important;
+  width:100%!important;
+  min-width:0!important;
+  padding:10px 13px!important;
+  border:1px solid var(--line)!important;
+  border-radius:13px!important;
+  background:var(--card)!important;
+  color:var(--text)!important;
+  font-size:12px!important;
+  font-weight:650!important;
+  line-height:1.25!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+}
+.ycdc-header-info-line.ycdc-connection-line #who{
+  min-width:0!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+.ycdc-info-dot{transition:none!important}
+.ycdc-header-info-line.status-connecting .ycdc-info-dot,
+.ycdc-header-info-line.status-syncing .ycdc-info-dot{
+  background:#D69A28!important;
+  box-shadow:0 0 0 3px rgba(214,154,40,.13)!important;
+}
+.ycdc-header-info-line.status-synced .ycdc-info-dot{
+  background:#16A36A!important;
+  box-shadow:0 0 0 3px rgba(22,163,106,.13)!important;
+}
+.ycdc-header-info-line.status-empty .ycdc-info-dot{
+  background:#8A96A8!important;
+  box-shadow:0 0 0 3px rgba(138,150,168,.13)!important;
+}
+.ycdc-header-info-line.status-error .ycdc-info-dot{
+  background:#D34F5F!important;
+  box-shadow:0 0 0 3px rgba(211,79,95,.13)!important;
+}
+@media(max-width:1450px){
+  .ycdc-header-info{min-width:190px!important;max-width:330px!important}
+  .ycdc-header-info-line.ycdc-connection-line{font-size:10.5px!important;padding:8px 9px!important}
+}
+@media(max-width:900px){
+  .ycdc-header-info{flex:0 0 205px!important;min-width:205px!important}
 }
 </style>
 
